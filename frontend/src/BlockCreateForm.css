@@ -1,0 +1,157 @@
+.block-create {
+  min-width: 0;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #dce0e5;
+  border-radius: 1rem;
+}
+
+.block-create__header h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.block-create__header p,
+.block-form__hint {
+  color: #505b6b;
+  font-size: 0.9rem;
+}
+
+.block-form {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.15rem;
+}
+
+.block-form__field {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.block-form__field > label,
+.block-form legend {
+  font-weight: 600;
+}
+
+.block-form__field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.7rem;
+  border: 1px solid #8b95a3;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.block-form input:focus-visible {
+  outline: 3px solid #275e4d;
+  outline-offset: 3px;
+}
+
+.block-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid #dce0e5;
+  border-radius: 0.5rem;
+}
+
+.block-form legend {
+  padding: 0 0.3rem;
+}
+
+.block-form .compact-time {
+  padding: 0;
+  border: 0;
+}
+
+.compact-time__row {
+  display: grid;
+  grid-template-columns: 1.8rem minmax(0, 1.4fr) minmax(0, 1fr) 4rem;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+
+.compact-time__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.compact-time__row > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.35rem 0.2rem;
+  border: 1px solid #8b95a3;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.compact-time__estimated {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.compact-time__estimated input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: #275e4d;
+}
+
+.block-form__hint {
+  margin: 0;
+}
+
+.block-form__hint:empty { margin-block-start: -0.9rem; }
+
+/* 좁은 화면에서는 날짜·시간의 가독성과 터치 영역을 우선합니다. */
+@media (max-width: 360px) {
+  .compact-time__row {
+    grid-template-columns: 1.8rem minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+
+  .compact-time__estimated {
+    grid-column: 2 / -1;
+    width: 5rem;
+  }
+}
+
+@media (min-width: 480px) {
+  .block-create {
+    padding: 1.5rem;
+  }
+}
+
+.block-form__add {
+  min-height: 48px;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #275e4d;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.block-form__add:focus-visible {
+  outline: 3px solid #275e4d;
+  outline-offset: 3px;
+}
+
+.block-form__error {
+  color: #a52222;
+  margin: 0;
+}
