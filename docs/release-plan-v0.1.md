@@ -18,7 +18,7 @@
 | People | 미착수 | 본인 기록을 사람별로 열어 함께한 날짜와 장소 확인 |
 | Places | 미착수 | 장소별 원본 활동과 관련 사람·메뉴·지출 확인. Block 수와 방문 횟수 구분 |
 | Finance | 미착수 | 기간과 장소별로 기록된 지출 확인. 자정을 넘겨도 같은 지출은 한 번만 합산 |
-| Vercel·Render 배포 및 제출 검증 (P0) | 미착수 | 접근 보호 확인 후 배포. 배포 주소에서 두 계정의 생성·조회·격리와 세 영역 재검증 |
+| Vercel·Render 배포 및 제출 검증 (P0) | 구현 중 | 사용자가 GitHub 첫 Push, Render 배포 및 health 응답을 확인. Vercel rewrite 작성과 로컬 빌드 완료. Vercel 배포 및 배포 주소 검증 대기 |
 
 ## 추가 구현 목표
 
@@ -105,3 +105,9 @@ Node.js 24.21.0, npm 11.19.0에서 확인했다. 백엔드는 실행 패키지 E
 2. Timeline에서 자정 전후 구간, 이어짐 표시, 시작 쪽에만 붙은 ‘약’을 확인한다. 새로고침과 로그아웃·재로그인 뒤에도 같은 ID가 조회돼야 한다. 계정 B로 바꾸면 A의 기록이 보이지 않아야 한다. B도 다른 합성 기록을 저장하고 A에서 보이지 않는지 확인한다.
 3. Express를 멈춘 상태에서 다시 조회하거나 저장해 오류와 입력값 보존을 확인한다. 다시 시작하여 **다시 불러오기**를 누르고 기존 ID가 유지되는지 확인한다. 저장 결과가 불확실하면 목록을 확인한 뒤 다시 제출한다.
 4. 로컬 API 클라이언트에서 `http://127.0.0.1:3001/api/blocks`를 직접 호출한다. 토큰 없이 GET·POST는 `401`이어야 한다. 각 계정 토큰을 로컬에서만 Bearer 인증으로 적용해 GET 응답에서 본인 ID만 확인한다. 브라우저 Network의 정상 POST JSON을 사용해 `userId` 또는 타인의 `id`를 추가하거나 금액을 음수로 바꾼 요청은 `400`이어야 한다. 응답에 상대 기록이나 내부 오류 정보가 없어야 한다.
+
+## Vercel 배포 준비
+
+- [Vercel 설정](../frontend/vercel.json)은 같은 주소의 `/api/:path*` 요청을 Render의 `/api/:path*`로 전달한다. 로컬에서는 기존 Vite 개발 프록시를 사용한다. Rewrite JSON과 프론트 프로덕션 빌드를 로컬에서 확인했다.
+- Vercel에서 GitHub 저장소를 가져오고 Root Directory `frontend`, Framework Preset Vite, 빌드 `npm run build`, 출력 `dist`를 사용한다. Production 환경에 `VITE_SUPABASE_URL`과 `VITE_SUPABASE_PUBLISHABLE_KEY`를 설정하고 배포한다. [Vite 배포 설정](https://vercel.com/docs/frameworks/frontend/vite)
+- Vercel 주소가 확정되면 Supabase의 Site URL과 리디렉션 허용 목록을 확인한다. 배포 주소의 `/api/health`와 미인증 `/api/blocks`의 `401`을 확인한 뒤 테스트 계정 두 개로 저장·조회·격리를 확인한다.
