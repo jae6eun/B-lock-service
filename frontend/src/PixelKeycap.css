@@ -1,0 +1,102 @@
+/* Surface, side and outline shared by independently sized keycap controls. */
+.pixel-keycap-base {
+  --step:2px;
+  --frame:var(--relief-frame,2px);
+  --rest-bottom:var(--relief-depth,6px);
+  --rest-right:var(--relief-depth,5px);
+  --keycap-top:0px; --keycap-bottom:0px; --keycap-gap:0px;
+  --press-travel:var(--key-press, 2px);
+  --face-offset:0px;
+  --side-bottom:calc(var(--rest-bottom) - var(--face-offset));
+  --side-right:calc(var(--rest-right) - var(--face-offset));
+  isolation:isolate; overflow:visible; color:var(--frost-ink);
+  --two-steps:calc(2 * var(--step)); --three-steps:calc(3 * var(--step));
+  --dplus-edge:polygon(
+    0 var(--three-steps), var(--step) var(--three-steps), var(--step) var(--two-steps),
+    var(--two-steps) var(--two-steps), var(--two-steps) var(--step),
+    var(--three-steps) var(--step), var(--three-steps) 0,
+    calc(100% - var(--three-steps)) 0, calc(100% - var(--three-steps)) var(--step),
+    calc(100% - var(--two-steps)) var(--step), calc(100% - var(--two-steps)) var(--two-steps),
+    calc(100% - var(--step)) var(--two-steps), calc(100% - var(--step)) var(--three-steps),
+    100% var(--three-steps), 100% calc(100% - var(--three-steps)),
+    calc(100% - var(--step)) calc(100% - var(--three-steps)), calc(100% - var(--step)) calc(100% - var(--two-steps)),
+    calc(100% - var(--two-steps)) calc(100% - var(--two-steps)), calc(100% - var(--two-steps)) calc(100% - var(--step)),
+    calc(100% - var(--three-steps)) calc(100% - var(--step)), calc(100% - var(--three-steps)) 100%,
+    var(--three-steps) 100%, var(--three-steps) calc(100% - var(--step)),
+    var(--two-steps) calc(100% - var(--step)), var(--two-steps) calc(100% - var(--two-steps)),
+    var(--step) calc(100% - var(--two-steps)), var(--step) calc(100% - var(--three-steps)),
+    0 calc(100% - var(--three-steps)));
+}
+/* Low Relief is opt-in. The default keeps the original D+ bevel. */
+.pixel-keycap-base[data-relief="low"] {
+  --relief-frame:1px;
+  --relief-depth:3px;
+  --press-travel:1px;
+  --key-seam:var(--activity-outline,var(--frost-ink));
+  --key-shine-size:1px;
+  --key-shine-inset:1px;
+}
+.pixel-keycap-base[data-relief="low"][aria-pressed="true"] {
+  --relief-selected-outline:var(--mocha,var(--frost-ink));
+}
+
+.pixel-keycap-base:is([aria-pressed="true"],:active) { --face-offset:var(--press-travel); }
+
+.pixel-keycap-base::before,.pixel-keycap-base::after {
+  content:""; position:absolute; clip-path:var(--dplus-edge); pointer-events:none;
+}
+.pixel-keycap-base::before {
+  inset:var(--keycap-top) var(--keycap-gap) var(--keycap-bottom) 0;
+  background:var(--relief-selected-outline,var(--key-outline,var(--frost-ink))); z-index:-2;
+}
+.pixel-keycap-base::after {
+  inset:calc(var(--keycap-top) + var(--frame)) calc(var(--keycap-gap) + var(--frame))
+    calc(var(--keycap-bottom) + var(--frame)) var(--frame);
+  background:var(--key-side); z-index:-1;
+}
+.pixel-keycap-base .pixel-keycap-face {
+  position:absolute; isolation:isolate; display:flex; align-items:center;
+  inset:calc(var(--keycap-top) + var(--frame) + var(--face-offset)) calc(var(--keycap-gap) + var(--side-right))
+    calc(var(--keycap-bottom) + var(--side-bottom)) var(--frame);
+  min-width:0; clip-path:var(--dplus-edge);
+  background:var(--key-seam,var(--frost-ink));
+  pointer-events:none;
+}
+.pixel-keycap-base .pixel-keycap-face::before {
+  content:""; position:absolute; inset:0 1px 1px 0; z-index:-2;
+  clip-path:var(--dplus-edge); background:var(--key-face);
+}
+.pixel-keycap-base .pixel-keycap-face::after {
+  content:""; position:absolute; inset:0 1px 1px 0; z-index:-1;
+  background:
+    linear-gradient(var(--theme-highlight,#fff),var(--theme-highlight,#fff)) var(--three-steps) var(--key-shine-inset,2px) / calc(100% - 2 * var(--three-steps)) var(--key-shine-size,2px) no-repeat,
+    linear-gradient(var(--theme-highlight,#fff),var(--theme-highlight,#fff)) var(--key-shine-inset,2px) var(--three-steps) / var(--key-shine-size,2px) calc(100% - 2 * var(--three-steps)) no-repeat;
+}
+.pixel-keycap-base:hover .pixel-keycap-face { filter:brightness(1.025); }
+.pixel-keycap-base[aria-pressed="true"]:not(:focus-visible) { outline:none; }
+.pixel-keycap-base:focus-visible { outline:2px solid var(--frost-ink); outline-offset:1px; }
+
+/* Scheduled and new draft blocks share the inward-facing plane. */
+.pixel-keycap-base[data-recessed] {
+  --press-travel:0px;
+  --well-top:var(--theme-inset,color-mix(in srgb,var(--key-side) 74%,#5a5a5e));
+  --well-bottom:var(--theme-highlight,#fff);
+  --well-face:var(--theme-slot-face,color-mix(in srgb,var(--key-face) 75%,#fff));
+}
+.pixel-keycap-base[data-recessed]::before { background:var(--theme-activity-outline,#77777b); }
+.pixel-keycap-base[data-recessed]::after { background:var(--well-bottom); }
+.pixel-keycap-base[data-recessed] .pixel-keycap-face {
+  inset:calc(var(--keycap-top) + 2px) calc(var(--keycap-gap) + 2px) calc(var(--keycap-bottom) + 2px) 2px;
+  background:var(--well-face);
+}
+.pixel-keycap-base[data-recessed] .pixel-keycap-face::before { content:none; }
+.pixel-keycap-base[data-recessed] .pixel-keycap-face::after {
+  display:block; inset:0;
+  background:
+    linear-gradient(var(--well-top),var(--well-top)) left top / 100% 3px no-repeat,
+    linear-gradient(var(--well-top),var(--well-top)) left top / 3px 100% no-repeat,
+    linear-gradient(var(--well-bottom),var(--well-bottom)) right bottom / 100% 2px no-repeat,
+    linear-gradient(var(--well-bottom),var(--well-bottom)) right bottom / 2px 100% no-repeat;
+}
+.pixel-keycap-base[data-recessed][data-density="minimal"] .pixel-keycap-face::after { background-size:100% 1px,1px 100%,100% 1px,1px 100%; }
+.pixel-keycap-base[data-recessed][data-draft]::before { background:var(--mocha,#474752); }

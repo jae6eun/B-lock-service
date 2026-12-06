@@ -1,0 +1,42 @@
+.logbook-detail {margin:1rem 0; color:var(--ink); overflow-wrap:anywhere}
+.logbook-detail h3 {font-size:1.65rem; letter-spacing:-.045em; margin:.4rem 0 1rem}
+.logbook-columns {display:grid; grid-template-columns:minmax(12rem, 1fr) minmax(0, 1.9fr); border-top:1px solid var(--line)}
+.logbook-columns aside {padding:1rem 1.2rem 1rem 0}
+.logbook-columns h4 {font-size:1rem; margin:0 0 .8rem}
+.logbook-total {display:block; font-size:1.65rem; font-variant-numeric:tabular-nums}
+.logbook-total + span,.logbook-detail small {font-size:.76rem; color:var(--muted)}
+.logbook-detail dl {display:grid; grid-template-columns:1fr auto; gap:.35rem; font-size:.83rem}
+.logbook-detail dd {margin:0}
+.logbook-category {display:grid; grid-template-columns:1fr 1fr 3em; align-items:center; gap:.5em; font-size:.8rem}
+.logbook-category meter {width:100%}
+.logbook-feed {padding:1rem 0 0 1.3rem; border-left:1px solid var(--line)}
+.logbook-feed header,.logbook-feed footer {display:flex; align-items:center; flex-wrap:wrap; gap:.4rem}
+.logbook-feed header {justify-content:space-between; margin-bottom:.65rem}
+.logbook-feed header h4 {margin:0}
+.logbook-feed button[aria-pressed=true] {background:var(--ink); color:var(--paper)}
+.logbook-feed h5 {font-size:.85rem; border-bottom:1px solid var(--line); padding-bottom:.4rem; margin:1.2rem 0 .6rem}
+.logbook-feed article {margin:.7rem 0; padding:.25rem .7rem; border-left:2px solid var(--line)}
+.logbook-feed .logbook-note {border-color:var(--accent)}
+.logbook-feed h6 {font-size:.95rem; margin:.2rem 0}
+.logbook-feed article p {white-space:pre-wrap; line-height:1.6}
+.logbook-feed footer {margin:.45rem 0 0}
+.logbook-editor {display:grid; gap:.55rem; margin:.7rem 0; padding:.75rem; background:var(--paper); border:1px solid var(--line)}
+.logbook-editor label {display:grid; gap:.2rem; font-size:.8rem}
+.logbook-editor :is(input,textarea) {width:100%; box-sizing:border-box}
+@media(max-width:760px){.logbook-columns{grid-template-columns:1fr}.logbook-feed{border-left:none;border-top:1px solid var(--line);padding:1rem 0}}
+.logbook-chart {margin:1.25rem 0;font-variant-numeric:tabular-nums}
+.logbook-chart-nav {display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem;font-size:.82rem}
+.logbook-chart-nav button {padding:.15rem .45rem}
+.logbook-chart-nav [aria-pressed=true] {background:var(--ink);color:var(--paper)}
+.logbook-calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin:.5rem 0}
+.logbook-calendar-grid button {min-width:0;padding:.15rem 0;font-size:.75rem;background:var(--paper);border:1px solid var(--line);border-radius:3px}
+.logbook-calendar-grid [data-level="1"] {border-style:dashed;border-color:var(--ink)}
+.logbook-calendar-grid [data-level="2"] {background:#d6e9e7;color:#173e39}
+.logbook-calendar-grid [data-level="3"] {background:#8abbb4;color:#10342f}
+.logbook-calendar-grid [data-level="4"] {background:#35685f;color:white}
+.logbook-calendar-grid [aria-pressed=true] {outline:2px solid var(--ink);outline-offset:-2px}
+.logbook-chart p,.logbook-trend {font-size:.76rem}
+.logbook-trend {list-style:none;padding:0;display:grid;gap:.35rem}
+.logbook-trend li {display:grid;grid-template-columns:4.1rem 1fr auto;align-items:center;gap:.4rem}
+.logbook-track {height:.45rem;background:var(--line)}
+.logbook-track i {display:block;height:100%;background:#35685f}

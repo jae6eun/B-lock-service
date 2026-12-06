@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
-export default function AuthGate({ children }: { children: (token: string) => ReactNode }) {
+export default function AuthGate({ children }: { children: (token: string, query: { value: string; revision: number } | null, userId:string,focusSlot:HTMLDivElement|null) => ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
 
   useEffect(() => {
@@ -16,7 +16,7 @@ export default function AuthGate({ children }: { children: (token: string) => Re
   if (session === undefined) return <p role="status">로그인 상태 확인 중…</p>
   if (!session) return <LoginForm />
   // 계정 전환 시 폼과 Timeline의 조회 상태를 초기화한다.
-  return <Account key={session.user.id} session={session}>{children(session.access_token)}</Account>
+  return <Account key={session.user.id}>{(query,slot) => children(session.access_token, query, session.user.id,slot)}</Account>
 }
 
 function LoginForm() {
@@ -44,6 +44,7 @@ function LoginForm() {
 
   return (
     <form className="login-form" onSubmit={login}>
+      <h1>B-LOCK</h1>
       <h2>로그인</h2>
       <label>이메일<input type="email" name="email" autoComplete="username" required /></label>
       <label>비밀번호<input type="password" name="password" autoComplete="current-password" required /></label>
@@ -53,39 +54,11 @@ function LoginForm() {
   )
 }
 
-function Account({ session, children }: { session: Session; children: ReactNode }) {
-  const [message, setMessage] = useState('서버에서 사용자 확인 중…')
-  const [attempt, setAttempt] = useState(0)
+function Account({ children }: { children: (query: { value: string; revision: number } | null,slot:HTMLDivElement|null) => ReactNode }) {
+  const [query, setQuery] = useState<{ value: string; revision: number } | null>(null)
+  const [slot,setSlot]=useState<HTMLDivElement|null>(null)
   const [logoutError, setLogoutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
-  const { access_token: token, user: { id } } = session
-
-  useEffect(() => {
-    const controller = new AbortController()
-    async function verify() {
-      let result: string
-      try {
-        const response = await fetch('/api/auth/me', {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: controller.signal,
-          cache: 'no-store',
-        })
-        if (response.ok) {
-          const data = await response.json()
-          result = data?.userId === id
-            ? `서버 확인 사용자 ID · ${id}`
-            : '로그인 사용자와 서버 응답이 다릅니다.'
-        } else {
-          result = response.status === 401 ? '다시 로그인하세요.' : '서버 설정과 연결을 확인하세요.'
-        }
-      } catch {
-        result = '서버 사용자 확인에 실패했습니다.'
-      }
-      if (!controller.signal.aborted) setMessage(result)
-    }
-    void verify()
-    return () => controller.abort()
-  }, [token, id, attempt])
 
   async function logout() {
     if (!supabase) return
@@ -103,13 +76,26 @@ function Account({ session, children }: { session: Session; children: ReactNode 
 
   return (
     <>
-      <section className="account-panel" aria-label="로그인 계정">
-        <p role="status">{message}</p>
-        <button onClick={() => { setMessage('서버에서 사용자 확인 중…'); setAttempt(n => n + 1) }}>서버 사용자 다시 확인</button>
-        <button onClick={logout} disabled={signingOut}>로그아웃</button>
-        {logoutError && <p role="alert">{logoutError}</p>}
-      </section>
-      {children}
+      <header className="service-bar">
+        <span className="service-brand">B-LOCK</span>
+        <div className="focus-slot" ref={setSlot}/>
+        <details className="account-menu">
+          <summary>계정</summary>
+          <div>
+            <button type="button" onClick={logout} disabled={signingOut}>로그아웃</button>
+            {logoutError && <p role="alert">{logoutError}</p>}
+          </div>
+        </details>
+        <form role="search" className="service-search" data-pixel-controls onSubmit={event => {
+          event.preventDefault()
+          const value = String(new FormData(event.currentTarget).get('query') ?? '')
+          setQuery(previous => ({ value, revision: (previous?.revision ?? 0) + 1 }))
+        }}>
+          <input name="query" type="search" className="px-native-field" aria-label="검색" placeholder="Block 검색" />
+          <button type="submit">검색</button>
+        </form>
+      </header>
+      {children(query,slot)}
     </>
   )
 }
