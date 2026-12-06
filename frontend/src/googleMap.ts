@@ -1,8 +1,10 @@
 import type {Position} from './placesApi'
 
-type PreviewMap = {setCenter(position:Position):void; setZoom(zoom:number):void}
-type Pin = {map:PreviewMap|null; position:Position}
+type Bounds = {extend(position:Position):void}
+type PreviewMap = {setCenter(position:Position):void; setZoom(zoom:number):void; fitBounds(bounds:Bounds,padding:number):void}
+type Pin = {map:PreviewMap|null; position:Position; addListener(event:string,callback:()=>void):{remove():void}}
 type MapsSdk = {
+  LatLngBounds:new ()=>Bounds
   Map:new (host:HTMLElement,options:object)=>PreviewMap
   marker:{AdvancedMarkerElement:new (options:object)=>Pin}
 }

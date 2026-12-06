@@ -11,7 +11,7 @@ import {BlogPhoto} from './BlogPhoto'
 import {PlaceLabel} from './PlaceLabel'
 import './DailyBlog.css'
 
-type Props={onEditingChange?:(editing:boolean)=>void;editorial?:boolean;archives?:Archive[];onMetadataChange:()=>void;token:string;selectedId?:string;detail?:boolean;highlights?:string[];blocks:Block[];date:string;onOpen:(block:Block,el:HTMLElement)=>void}
+type Props={onOpenArchive?:(archive:Archive)=>void;onOpenPlace?:(place:{id:string|null;name:string})=>void;onEditingChange?:(editing:boolean)=>void;editorial?:boolean;archives?:Archive[];onMetadataChange:()=>void;token:string;selectedId?:string;detail?:boolean;highlights?:string[];blocks:Block[];date:string;onOpen:(block:Block,el:HTMLElement)=>void}
 type Draft={id:string;before:string|null;blockId:string|null;kind:'text'|'photo';html:string;file?:File;editing?:BlogEntry}
 export function DailyBlog(props:Props){return <DayJournal key={props.date} {...props}/>}
 function BlogInsert({disabled,onSelect}:{disabled:boolean;onSelect:(kind:Draft['kind'])=>void}){
@@ -21,7 +21,22 @@ function BlogInsert({disabled,onSelect}:{disabled:boolean;onSelect:(kind:Draft['
     if(disclosure.current)disclosure.current.open=false
     if(restoreFocus)trigger.current?.focus()
   }
-  return <details ref={disclosure} className="blog-insert"
+  return <details ref={disclosure} className="blog-insert" onToggle={event=>{
+    const menu=event.currentTarget
+    if(!menu.open || !trigger.current)return
+    const options=menu.querySelector<HTMLElement>('.blog-insert-menu')
+    if(!options)return
+    const bounds=trigger.current.getBoundingClientRect()
+    const panel=menu.closest('.home-story')?.getBoundingClientRect()
+    const bottom=Math.min(panel?.bottom ?? window.innerHeight,window.innerHeight)-2
+    const top=Math.max(panel?.top ?? 0,0)+2
+    const menuHeight=options.getBoundingClientRect().height
+    menu.toggleAttribute('data-open-up',menuHeight>bottom-bounds.bottom && bounds.top-top>bottom-bounds.bottom)
+    options.style.removeProperty('translate')
+    const placed=options.getBoundingClientRect()
+    const offset=Math.min(bottom-placed.bottom,Math.max(0,top-placed.top))
+    if(offset)options.style.translate=`0 ${offset}px`
+  }}
     onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))close(false)}}
     onKeyDown={event=>{
       if(event.key==='Escape' && event.currentTarget.open){
@@ -30,14 +45,14 @@ function BlogInsert({disabled,onSelect}:{disabled:boolean;onSelect:(kind:Draft['
       }
     }}>
     <summary ref={trigger} aria-label="기록 사이에 추가" aria-disabled={disabled || undefined}
-      onClick={event=>{if(disabled)event.preventDefault()}}><PixelIcon name="add"/></summary>
-    <div className="blog-insert-menu">
+      onClick={event=>{if(disabled)event.preventDefault();else trigger.current?.focus({preventScroll:true})}}><PixelIcon name="add"/></summary>
+    <div className="blog-insert-menu" onMouseDown={event=>event.preventDefault()}>
       <button type="button" disabled={disabled} onClick={()=>{close(false);onSelect('text')}}>글 추가</button>
       <button type="button" disabled={disabled} onClick={()=>{close(false);onSelect('photo')}}>사진 추가</button>
     </div>
   </details>
 }
-function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,onOpen,onMetadataChange,onEditingChange,archives=[]}:Props){
+function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,onOpen,onMetadataChange,onEditingChange,onOpenArchive,onOpenPlace,archives=[]}:Props){
   const segments=getTimelineSegments(blocks,date)
   const archiveById = new Map(archives.map(archive => [archive.id, archive]))
   const blockIds=segments.map(s=>s.block.id).join(',')
@@ -76,7 +91,7 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
     }).catch(()=>{if(!controller.signal.aborted)setError('Blog를 불러오지 못했어요.')})
     return ()=>controller.abort()
   },[token,date,revision,blockIds])
-  useEffect(()=>{selected.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[selectedId,date])
+  useEffect(()=>{selected.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[selectedId,date,blockIds,day])
   const entries=day?.entries??[]
   const flow:{id:string;block?:Block;entry?:BlogEntry}[]=[]
   const byId=new Map(entries.map(entry=>[entry.id,entry]))
@@ -252,14 +267,13 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
   const dateAtNoon = new Date(date+'T12:00:00Z')
   const weekdayOptions = { weekday:'long', timeZone:'UTC' } as const
   const weekday = dateAtNoon.toLocaleDateString('ko-KR',weekdayOptions)
-  const englishWeekday = dateAtNoon.toLocaleDateString('en-US',weekdayOptions)
   return <section className="journal daily-blog" data-editorial={editorial || undefined}>
     <header><h2>{editorial && <PixelIcon name="journal" />}Daily Blog {!editorial && <time dateTime={date}>{date}</time>}</h2>
     {day && (detail?<button className={editorial ? 'blog-star' : undefined} aria-pressed={day.starred} aria-label="기억할 날짜" disabled={busy}
-      onClick={()=>void run(()=>write({op:'meta',starred:!day.starred}))}>{day.starred?'★':'☆'}</button>:day.starred&&'★')}</header>
+      onClick={()=>void run(()=>write({op:'meta',starred:!day.starred}))}><span className="blog-star-icon" aria-hidden="true">{day.starred?'★':'☆'}</span>{editorial && <span className="blog-star-label">즐겨찾기</span>}</button>:day.starred&&'★')}</header>
     {editorial && <div className="blog-date">
       <time dateTime={date}>{date.replaceAll('-', '.')}</time>
-      <span><span lang="en">{englishWeekday.toUpperCase()}</span> · {weekday}</span>
+      <span>{weekday}</span>
     </div>}
     {title!==null?<div className="blog-title-editor"><input aria-label="하루 제목" maxLength={160} value={title} onChange={e=>setTitle(e.target.value)}/>
       <button disabled={busy} onClick={()=>void run(async()=>{await write({op:'meta',title:title.trim()});setTitle(null)})}>제목 저장</button>
@@ -281,7 +295,7 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
       </button>
       return <Fragment key={item.id}>{gap(item.id)}{block?
         <article ref={block.id===selectedId?selected:undefined} aria-current={block.id===selectedId||undefined}
-          data-muted={highlights&&!highlights.includes(block.id)||undefined}>
+          data-category={block.category ?? 'other'} data-muted={highlights&&!highlights.includes(block.id)||undefined}>
           {editorial ? <div className="pixel-blog-row" data-category={block.category ?? 'other'}>
             <div className="pixel-blog-time">
               <time dateTime={block.startDate+'T'+block.startTime+'+09:00'}
@@ -298,11 +312,13 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
                 <h3><button onClick={e=>onOpen(block,e.currentTarget)}>{block.activityName || block.place || '장소 기록'}</button></h3>
                 {attach}
               </div>
-              {!isTravelBlock(block) && (block.placeId || block.place && block.place !== block.activityName) && <small><PixelIcon name="place" /><PlaceLabel id={block.placeId} alias={block.place}/></small>}
+              {!isTravelBlock(block) && (block.placeId || block.place && block.place !== block.activityName) && <small><PixelIcon name="place" />{onOpenPlace ? <button type="button" className="blog-related-link" onClick={()=>onOpenPlace({id:block.placeId??null,name:block.place})}>
+                <PlaceLabel id={block.placeId} alias={block.place} textOnly/>
+              </button> : <PlaceLabel id={block.placeId} alias={block.place}/>}</small>}
               {isTravelBlock(block) && <TravelRoute block={block} timeline />}
             </div>
             <div className="pixel-blog-memo">
-              <ActivityCopy block={block} archives={archiveById}/>
+              <ActivityCopy block={block} archives={archiveById} onOpenArchive={onOpenArchive}/>
             </div>
           </div> : <>
           <time>{block.startDate<date?'전날부터':(block.startAccuracy==='estimated'?'약 ':'')+block.startTime} – {block.endDate>date?'다음 날까지':(block.endAccuracy==='estimated'?'약 ':'')+block.endTime}</time>
@@ -340,7 +356,7 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
 
 
 const archiveLabels = { collection:'Logbook', reading:'독서', travel:'여행' }
-function ActivityCopy({block,archives}:{block:Block;archives:Map<string,Archive>}){
+function ActivityCopy({block,archives,onOpenArchive}:{block:Block;archives:Map<string,Archive>;onOpenArchive?:Props['onOpenArchive']}){
   const memo = combinedMemo(block.memo, block.details)
   const mentions = (block.archiveIds ?? []).flatMap(id => {
     const archive = archives.get(id)
@@ -362,7 +378,12 @@ function ActivityCopy({block,archives}:{block:Block;archives:Map<string,Archive>
     {memo && <p className="record-memo">{memo}</p>}
     {(facts.length > 0 || block.duringRoute) && <ul className="blog-extra">
       {block.duringRoute && <li><PixelIcon name="move"/><span><DuringRoute block={block}/></span></li>}
-      {facts.map(({key,label,value,icon}) => <li key={key}><PixelIcon name={icon}/><span>{label} · {value}</span></li>)}
+      {facts.map(({key,label,value,icon}) => {
+        const archive=archives.get(key)
+        return <li key={key}><PixelIcon name={icon}/>{archive && onOpenArchive
+          ? <button className="blog-related-link" type="button" onClick={()=>onOpenArchive(archive)}>{label} · {value}</button>
+          : <span>{label} · {value}</span>}</li>
+      })}
     </ul>}
   </>
 }

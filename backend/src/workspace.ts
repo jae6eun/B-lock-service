@@ -162,8 +162,8 @@ workspace.all(['/:resource', '/:resource/:id'], async (request, response) => {
   const getBook=method==='GET' && type==='archives' && !!id
   const list = method === 'GET' && !id
   const create = method === 'POST' && !id
-  const update = method === 'PATCH' && (type === 'plans' || type === 'archives' || type === 'notes') && !!id
-  const remove = method === 'DELETE' && type !== 'groups' && !!id
+  const update = method === 'PATCH' && (type === 'plans' || type === 'archives' || type === 'notes' || type === 'groups') && !!id
+  const remove = method === 'DELETE' && !!id
   if (!list && !getBook && !create && !update && !remove) { response.sendStatus(405); return }
   try {
     if (id && (typeof id !== 'string' || !idPattern.test(id))) throw new InvalidInput()

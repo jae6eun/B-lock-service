@@ -1,5 +1,9 @@
 import {DuringRoute} from './TravelRoute'
-import {isExercise} from './blockDetails'
+import {isExercise, isTravelBlock} from './blockDetails'
+import {PlacesLifeMap} from './PlacesLifeMap'
+import {PlaceEntry} from './PlaceEntry'
+import {placeKey, normalize} from './recordSuggestions'
+import {PixelButton} from './PixelControls'
 import {PlaceLabel} from './PlaceLabel'
 import type { Archive } from './workspaceApi'
 import { periodBounds, summarizeTime } from './timeSummary'
@@ -89,6 +93,93 @@ export function SearchRecords({ blocks, query, onOpen }: { blocks: Block[]; quer
 function inPeriod(block: Block, start: string, end: string) {
   return (!start || block.endDate > start || (block.endDate === start && getTimelineSegments([block], start).length > 0))
     && (!end || block.startDate <= end)
+}
+
+type PlaceGroup = { name: string; id: string | null; records: Block[]; visits: number; latest: string; visitEnd: string }
+
+export function PlacesView({blocks,onOpen,initialPlace}:{initialPlace?:{name:string;id:string|null};blocks:Block[];onOpen:(block:Block,element:HTMLElement)=>void}){
+  const [selection,setSelection]=useState<{name:string;id:string|null;sessionToken?:string}>(initialPlace??{name:'',id:null})
+  const [startDate,setStartDate]=useState('')
+  const [endDate,setEndDate]=useState('')
+  const [fitRequest,setFitRequest]=useState(0)
+  const places=new Map<string,PlaceGroup>()
+  const history=blocks.filter(block=>!block.duringRoute && !isTravelBlock(block) && placeKey(block.placeId,block.place))
+    .sort((a,b)=>(a.startDate+a.startTime).localeCompare(b.startDate+b.startTime))
+  for(const block of history){
+    const key=placeKey(block.placeId,block.place)
+    const start=block.startDate+' '+block.startTime
+    const end=block.endDate+' '+block.endTime
+    const group=places.get(key) ?? {name:'',id:null,records:[],visits:0,latest:'',visitEnd:''}
+    if(start>group.visitEnd){
+      group.visits++
+      group.latest=start
+    }
+    if(end>group.visitEnd)group.visitEnd=end
+    group.name=block.place || group.name
+    group.id=block.placeId ?? null
+    group.records.push(block)
+    places.set(key,group)
+  }
+  const selectedKey=placeKey(selection.id,selection.name)
+  const selected=places.get(selectedKey)
+  const anySelection=!!selection.id || !!selection.name.trim()
+  const rows=[...places.entries()].sort(([,a],[,b])=>b.latest.localeCompare(a.latest))
+  const visible=selection.id || selected ? rows : rows.filter(([,group])=>normalize(group.name).includes(normalize(selection.name)))
+  const mapPlaces=rows.flatMap(([,group])=>group.id ? [{id:group.id,name:group.name,visits:group.visits}] : [])
+  const records=selected?.records.filter(block=>inPeriod(block,startDate,endDate)).reverse() ?? []
+  const recordedDates=[...new Set(records.map(block=>block.startDate))]
+  const list=(items:typeof rows)=><ul className="places-list">{items.map(([key,group])=><li key={key}>
+    <PixelButton icon="place" aria-pressed={selectedKey===key} onClick={()=>setSelection({name:group.name,id:group.id})}>
+      <PlaceLabel id={group.id} alias={group.name} textOnly/>
+    </PixelButton>
+    <small>{group.visits}회 방문 · 최근 {group.latest.slice(0,10)}</small>
+  </li>)}</ul>
+  const withoutId=visible.filter(([,group])=>!group.id)
+  const withId=visible.filter(([,group])=>group.id)
+
+  return <div className="phase-eight places-panel places-columns" data-pixel-controls>
+    <section className="phase-panel" aria-label="Life Map">
+      <header className="phase-header"><h2>Life Map</h2>
+        <PixelButton onClick={()=>{setSelection({name:'',id:null});setFitRequest(count=>count+1)}}>전체 장소 보기</PixelButton>
+      </header>
+      <PlaceEntry label="장소 검색" value={selection.name} placeId={selection.id} history={[...history].reverse()} pixel mapPreview={false}
+        change={(name,id,sessionToken)=>setSelection({name,id,sessionToken})}/>
+      <PlacesLifeMap places={mapPlaces} selectedId={selection.id} sessionToken={selection.sessionToken} fitRequest={fitRequest}
+        onSelect={place=>setSelection({name:place.name,id:place.id})}/>
+      {withId.length>0 && <details className="life-map-list"><summary>Google 장소 기록 ({withId.length})</summary>{list(withId)}</details>}
+      {withoutId.length>0 && <details className="life-map-list"><summary>좌표 없이 기록한 장소 ({withoutId.length})</summary>{list(withoutId)}</details>}
+      {!visible.length && rows.length>0 && <p>일치하는 장소 기록이 없어요.</p>}
+    </section>
+    <section className="phase-panel" aria-label="장소 상세 및 Activity Log">
+      <header className="phase-header"><h2>Activity Log</h2></header>
+      {anySelection && <h3 className="life-map-place-name"><PlaceLabel id={selection.id} alias={selected?.name || selection.name}/></h3>}
+      {selected ? <>
+        <p className="life-map-stats">방문 <strong>{selected.visits}회</strong> · 최근 방문 <strong>{selected.latest}</strong><br/>
+          관련 Block {selected.records.length}건 · 기록된 지출 {money(selected.records)}원</p>
+        <div className="phase-toolbar places-dates">
+          <label>시작일 <input type="date" value={startDate} onChange={event=>setStartDate(event.target.value)}/></label>
+          <label>종료일 <input type="date" value={endDate} onChange={event=>setEndDate(event.target.value)}/></label>
+        </div>
+        {startDate && endDate && endDate<startDate ? <p role="alert">종료일을 시작일 이후로 선택하세요.</p>
+          : !records.length ? <p>해당하는 기록이 없어요.</p>
+          : <div className="life-map-log" data-editorial>{recordedDates.map(date=><section key={date}>
+            <h4><time dateTime={date}>{date.replaceAll('-','.')}</time></h4>
+            {records.filter(block=>block.startDate===date).map(block=>
+              <article className="pixel-blog-row" data-category={block.category ?? 'other'} key={block.id}>
+                <div className="pixel-blog-time"><time>{block.startAccuracy==='estimated' && '약 '}{block.startTime}</time>
+                  <time>– {block.endDate!==date && block.endDate.slice(5)+' '}{block.endAccuracy==='estimated' && '약 '}{block.endTime}</time></div>
+                <div className="pixel-blog-title"><h3><button type="button" onClick={event=>onOpen(block,event.currentTarget)}>
+                  {block.activityName || '원본 Block 열기'}</button></h3>
+                  <small>{categories.find(item=>item.id===block.category)?.label ?? '미분류'}</small></div>
+                <div className="pixel-blog-memo">{block.memo && <p className="record-memo">{block.memo}</p>}
+                  {!!block.people?.length && <small>{block.people.join(', ')}</small>}
+                  {!!block.menus?.length && <small>{block.menus.join(', ')}</small>}
+                  {block.amountKrw!==null && <small>{money([block])}원</small>}</div>
+              </article>)}
+          </section>)}</div>}
+      </> : <p>{selection.id?'이 장소에 연결된 기록이 없어요.':'지도, 목록 또는 검색에서 장소를 선택하세요.'}</p>}
+    </section>
+  </div>
 }
 
 export function RecordArea({ page, blocks }: { page: string; blocks: Block[] }) {

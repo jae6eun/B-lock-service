@@ -5,6 +5,7 @@ import {planBlock,planPayload,type PlanScope} from './planBlock'
 import {createTimelineDraft} from './timelineDraft'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import './App.css'
+import './PhaseEight.css'
 import type { Block, BlockInput } from './block'
 import {withRouteContext} from './placeIntervals'
 import Timeline from './Timeline'
@@ -13,10 +14,10 @@ import AuthGate from './AuthGate'
 import { changeDeletion, moveBlockGroup, shiftBlock, loadBlocks, saveBlock, seoulDateTime } from './blockApi'
 import { BlockPopover, type BlockAnchor } from './BlockPopover'
 import {focusedTime} from './focusTime'
-import { Focus, FocusControls } from './Focus'
+import { Focus, FocusMini } from './Focus'
 import {canMeasure,useFocus,type FocusSession} from './useFocus'
-import {createPortal} from 'react-dom'
 import { PlacesAuth } from './placesApi'
+import { isSubmissionPage, submissionPage } from './submissionNavigation'
 import { AppLayout, FeatureStatus } from './AppLayout'
 import { ArchiveView, Planner, PlanForm, PlansPreview } from './WorkspaceViews'
 import { useWorkspaceChange, useWorkspaceRows } from './useWorkspace'
@@ -24,27 +25,56 @@ import type { Archive, Plan } from './workspaceApi'
 import { Insight, LifeMap } from './TimeCharts'
 import { periodBounds, summarizeTime } from './timeSummary'
 import {DailyBlog} from './DailyBlog'
-import { LifeOverview, RecordArea, SearchRecords } from './RecordViews'
+import { LifeOverview, PlacesView, RecordArea, SearchRecords } from './RecordViews'
 
 export default function App() {
   return (
     <main className="workspace" data-pixel-theme="mocha">
-      <AuthGate>{(token, query, userId,headerSlot) => <BlockWorkspace headerSlot={headerSlot} userId={userId} token={token} search={query} />}</AuthGate>
+      <AuthGate>{(token, query, userId,startToday,todayRequest) => <BlockWorkspace key={todayRequest} startToday={startToday || todayRequest>0} userId={userId} token={token} search={query} />}</AuthGate>
     </main>
   )
 }
 
-function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDivElement|null;userId:string; token: string; search: { value: string; revision: number } | null }) {
+type LinkedRecord = {page:'Travel'|'Logbooks'|'Reading'; id:string}
+  | {page:'Places';place:{id:string|null;name:string}}
+
+function linkedScrollPositions(root:HTMLElement|null){
+  return [root,root?.querySelector('.timeline__viewport'),root?.querySelector('.home-story')]
+    .map(element=>({top:element?.scrollTop??0,left:element?.scrollLeft??0}))
+}
+
+function BlockWorkspace({ token, search,userId,startToday }: { startToday:boolean;userId:string; token: string; search: { value: string; revision: number } | null }) {
   const key='b-lock:view:'+userId
-  const [restored]=useState(()=>new URLSearchParams(sessionStorage.getItem(key)??''))
+  const [restored]=useState(()=>{
+    const saved=new URLSearchParams(sessionStorage.getItem(key)??'')
+    const entry=new URL(window.location.href)
+    const legacyHome=entry.pathname.toLowerCase().replace(/\/$/,'')==='/home' || /^#\/?home\/?$/i.test(entry.hash)
+    const plannerEntry=/^\/(planner|focus)\/?$/i.test(entry.pathname) || /^#\/?(planner|focus)\/?$/i.test(entry.hash) || entry.searchParams.get('view')==='planner-focus'
+    if(plannerEntry)return new URLSearchParams({page:'Planner & Focus'})
+    return startToday || legacyHome || entry.searchParams.get('view')==='today' || (saved.has('page') && !isSubmissionPage(submissionPage(saved.get('page'))))
+      ? new URLSearchParams() : saved
+  })
+  useEffect(()=>{
+    const entry=new URL(window.location.href)
+    const legacyHome=entry.pathname.toLowerCase().replace(/\/$/,'')==='/home' || /^#\/?home\/?$/i.test(entry.hash)
+    if(legacyHome || /^\/(planner|focus)\/?$/i.test(entry.pathname) || /^#\/?(planner|focus)\/?$/i.test(entry.hash) || ['today','planner-focus'].includes(entry.searchParams.get('view')??'')){
+      window.history.replaceState(window.history.state,'','/')
+    }
+  },[])
   const [view,setView]=useState<'Day'|'Week'|'Month'>(()=>restored.get('view')==='Week'?'Week':restored.get('view')==='Month'?'Month':'Day')
-  const [navigation, setNavigation] = useState({ page: restored.get('page')==='Focus'?'Planner':restored.get('page')||'Home', search })
+  const [navigation, setNavigation] = useState({ page: submissionPage(restored.get('page'))||'Timeline & Blog', search })
   const page = navigation.search === search ? navigation.page : 'Search'
-  function navigate(name: string) {
+  function navigate(requested: string) {
+    const name=submissionPage(requested)??'Timeline & Blog'
     setBlogSelection(null)
     setArchiveId('')
     setMapPick(null)
-    setNavigation({ page: name, search })
+    if(!isSubmissionPage(name)){
+      setDate(seoulDateTime(new Date()).date)
+      setView('Day')
+      setSavedPosition(null)
+    }
+    setNavigation({ page: isSubmissionPage(name) ? name : 'Timeline & Blog', search })
     setAnchor(null)
   }
   const [date, setDate] = useState(() => restored.get('date')||seoulDateTime(new Date()).date)
@@ -55,6 +85,56 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
   useEffect(()=>{sessionStorage.setItem(key,new URLSearchParams({page,date,view,archive:archiveId,block:blogSelection?.id??''}).toString())},[key,page,date,view,archiveId,blogSelection])
   const [savedPosition, setSavedPosition] = useState<{ date: string; time: string } | null>(null)
   const [anchor, setAnchor] = useState<BlockAnchor | null>(null)
+  const [linkedRecord,setLinkedRecord]=useState<LinkedRecord|null>(null)
+  const relatedOrigin=useRef<{date:string;view:typeof view;scroll:ReturnType<typeof linkedScrollPositions>}|null>(null)
+  const contentRef=useRef<HTMLDivElement>(null)
+  const restoreScroll=useRef<ReturnType<typeof linkedScrollPositions>|null>(null)
+  function openLinkedRecord(record:LinkedRecord){
+    if(anchor && !window.confirm('작성 중인 Block을 저장하지 않고 상세 화면으로 이동할까요?'))return
+    relatedOrigin.current={date,view,scroll:linkedScrollPositions(contentRef.current)}
+    window.history.pushState({...window.history.state,bLockLinked:true},'')
+    setLinkedRecord(record)
+    setNavigation({page:record.page,search})
+    setArchiveId('id' in record?record.id:'')
+    setAnchor(null)
+    if(contentRef.current)contentRef.current.scrollTop=0
+  }
+  const restoreRelated=useEffectEvent(()=>{
+    const origin=relatedOrigin.current
+    if(!origin)return
+    if(anchor && !window.confirm('작성 중인 Block을 저장하지 않고 이전 화면으로 돌아갈까요?')){
+      window.history.pushState({...window.history.state,bLockLinked:true},'')
+      return
+    }
+    restoreScroll.current=origin.scroll
+    relatedOrigin.current=null
+    setLinkedRecord(null)
+    setNavigation({page:'Timeline & Blog',search})
+    setDate(origin.date)
+    setView(origin.view)
+    setArchiveId('')
+    setAnchor(null)
+  })
+  useEffect(()=>{
+    const back=(event:PopStateEvent)=>{if(!event.state?.bLockLinked)restoreRelated()}
+    window.addEventListener('popstate',back)
+    return ()=>window.removeEventListener('popstate',back)
+  },[])
+  useEffect(()=>{
+    if(page!=='Timeline & Blog' || !restoreScroll.current)return
+    const scroll=restoreScroll.current
+    let next=0
+    const frame=requestAnimationFrame(()=>{
+      next=requestAnimationFrame(()=>{
+        const root=contentRef.current
+        const targets=[root,root?.querySelector('.timeline__viewport'),root?.querySelector('.home-story')]
+        targets.forEach((element,i)=>element?.scrollTo(scroll[i].left,scroll[i].top))
+        restoreScroll.current=null
+      })
+    })
+    return ()=>{cancelAnimationFrame(frame);cancelAnimationFrame(next)}
+  },[page])
+
   const [loadedBlocks, setBlocks] = useState<Block[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -181,31 +261,77 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
     }finally{movingGroup.current=false}
   }
   const undoKey=key+':server-deletions'
-  const [deletions,setDeletions]=useState<Record<string,number>>(()=>Object.fromEntries(Object.entries(JSON.parse(sessionStorage.getItem(undoKey)??'{}') as Record<string,number>).filter(([,until])=>Number.isFinite(until) && until>Date.now())))
+  const [lastDeletion,setLastDeletion]=useState<{id:string;deadline:number;block?:Block}|null>(()=>{
+    try {
+      const pending=Object.entries(JSON.parse(sessionStorage.getItem(undoKey)??'{}') as Record<string,number>)
+        .sort(([,a],[,b])=>b-a)[0]
+      return pending && Number.isFinite(pending[1]) && pending[1]>Date.now() ? {id:pending[0],deadline:pending[1]} : null
+    } catch { return null }
+  })
+  const deletionRequest=useRef(false)
+  const [undoing,setUndoing]=useState(false)
   const [deleteError,setDeleteError]=useState('')
   const blocks=useMemo(()=>withRouteContext(loadedBlocks),[loadedBlocks])
   useEffect(()=>{
-    sessionStorage.setItem(undoKey,JSON.stringify(deletions))
-    const deadlines=Object.values(deletions)
-    if(!deadlines.length)return
-    const timer=setTimeout(()=>setDeletions(rows=>Object.fromEntries(Object.entries(rows).filter(([,until])=>until>Date.now()))),Math.max(0,Math.min(...deadlines)-Date.now()))
+    sessionStorage.setItem(undoKey,JSON.stringify(lastDeletion ? {[lastDeletion.id]:lastDeletion.deadline} : {}))
+    if(!lastDeletion)return
+    const timer=setTimeout(()=>setLastDeletion(current=>current===lastDeletion ? null : current),
+      Math.max(0,lastDeletion.deadline-Date.now()))
     return ()=>clearTimeout(timer)
-  },[deletions,undoKey])
+  },[lastDeletion,undoKey])
+
   async function removeBlock(id:string){
-    const deadline=await changeDeletion(id,false,token,AbortSignal.timeout(8000))
-    pendingLoad.current?.abort()
-    setBlocks(rows=>rows.filter(b=>b.id!==id))
-    setDeletions(rows=>({...rows,[id]:deadline}))
-    setAnchor(null)
-    reload()
-  }
-  async function undoDelete(id:string){
+    if(deletionRequest.current)throw new Error('이전 삭제 요청이 끝난 뒤 다시 시도하세요.')
+    deletionRequest.current=true
     try{
-      await changeDeletion(id,true,token,AbortSignal.timeout(8000))
-      setDeletions(rows=>Object.fromEntries(Object.entries(rows).filter(([k])=>k!==id)))
+      const deadline=await changeDeletion(id,false,token,AbortSignal.timeout(8000))
+      const block=loadedBlocks.find(item=>item.id===id)
+      pendingLoad.current?.abort()
+      setBlocks(rows=>rows.filter(item=>item.id!==id))
+      setLastDeletion({id,deadline,block})
+      setDeleteError('')
+      setAnchor(null)
       reload()
-    }catch{setDeleteError('실행 취소 결과를 확인하지 못했습니다. 기록을 다시 조회하세요.');reload()}
+    }finally{deletionRequest.current=false}
   }
+
+  async function undoDelete(){
+    if(!lastDeletion || lastDeletion.deadline<=Date.now() || deletionRequest.current)return
+    deletionRequest.current=true
+    setUndoing(true)
+    try{
+      await changeDeletion(lastDeletion.id,true,token,AbortSignal.timeout(8000))
+      const {block}=lastDeletion
+      if(block){
+        pendingLoad.current?.abort()
+        setBlocks(rows=>rows.some(item=>item.id===block.id) ? rows : [...rows,block])
+      }
+      setLastDeletion(null)
+      setDeleteError('')
+      reload()
+    }catch{
+      setDeleteError('실행 취소 결과를 확인하지 못했습니다. 기록을 다시 조회하세요.')
+      reload()
+    }finally{
+      deletionRequest.current=false
+      setUndoing(false)
+    }
+  }
+
+  const undoWithKeyboard=useEffectEvent((event:KeyboardEvent)=>{
+    if(event.defaultPrevented || event.repeat || event.isComposing || event.shiftKey || event.altKey
+      || event.metaKey===event.ctrlKey || event.key.toLowerCase()!=='z' || !lastDeletion
+      || lastDeletion.deadline<=Date.now() || deletionRequest.current)return
+    if(event.composedPath().some(item=>item instanceof HTMLElement
+      && (item.isContentEditable || item.matches('input,textarea,select,[role="textbox"]'))))return
+    event.preventDefault()
+    void undoDelete()
+  })
+  useEffect(()=>{
+    const onKey=(event:KeyboardEvent)=>undoWithKeyboard(event)
+    window.addEventListener('keydown',onKey)
+    return ()=>window.removeEventListener('keydown',onKey)
+  },[])
 
   const groups = useWorkspaceRows(token, 'groups')
   const watchedKey=key+':active-focus'
@@ -258,6 +384,7 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
   const time = page === 'Timeline & Blog'
   const draftStore=useMemo(()=>anchor && (home||time) ? createTimelineDraft() : null,[anchor,home,time])
 
+  const sidebarRef=useRef<HTMLDivElement>(null)
   const [focusNotice,setFocusNotice]=useState('')
   const [savedFocus,setSavedFocus]=useState<Block|null>(null)
   const [archiveRevision,setArchiveRevision]=useState(0)
@@ -286,7 +413,7 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
     setSavedFocus(null)
     const input=measuredInput(session)
     if(!input.activityName.trim() && !input.place.trim() && !input.placeId){
-      if(headerSlot && !anchor)recordFocus(headerSlot,session)
+      if(sidebarRef.current && !anchor)recordFocus(sidebarRef.current,session)
       setFocusNotice('활동명이나 장소를 보완해 주세요. 측정 이력에서 이어서 작성할 수 있어요.')
       return
     }
@@ -329,13 +456,21 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
     if(focus.canStart && (!plan || canMeasure(plan)))setFocusPlanId(plan?.id??'')
   }
 
+  function openFocusPlan(plan:Plan){
+    selectFocusPlan(plan)
+    const panel=document.querySelector('.focus-panel')
+    if(page==='Planner & Focus')panel?.scrollIntoView({block:'nearest'})
+    else navigate('Planner & Focus')
+  }
+
   const pixelDay = time && view === 'Day'
   return (
-    <PlacesAuth.Provider value={token}><AppLayout pixelDay={time} page={page} onNavigate={navigate}>
+    <PlacesAuth.Provider value={token}><AppLayout page={page} onNavigate={navigate} sidebarRef={sidebarRef} contentRef={contentRef}
+      focusMini={<FocusMini focus={focus} onOpen={()=>navigate('Planner & Focus')}/>}>
       {lastMove&&<div role="status">체류 구간 이동됨 <button onClick={()=>moveGroup(lastMove.blocks,-lastMove.delta,true).catch(()=>setUndoError('원래 위치로 복원하지 못했어요. 현재 기록을 확인하세요.'))}>이동 실행 취소</button>{undoError}</div>}
-      {Object.keys(deletions).map(id=>pixelDay
-        ? <div className="day-notice" data-pixel-controls key={id}><PixelNotice kind="success">Block 삭제됨 <PixelButton onClick={()=>void undoDelete(id)}>실행 취소</PixelButton></PixelNotice></div>
-        : <div role="status" key={id}>Block 삭제됨 <button onClick={()=>void undoDelete(id)}>삭제 실행 취소</button></div>)}
+      {lastDeletion && <div className="block-undo-toast" data-pixel-controls>
+        <PixelNotice kind="success">Block이 삭제되었습니다. · <PixelButton disabled={undoing} onClick={()=>void undoDelete()}>실행 취소</PixelButton></PixelNotice>
+      </div>}
       {deleteError && (pixelDay ? <div className="day-notice" data-pixel-controls><PixelNotice kind="error">{deleteError} <PixelButton onClick={()=>{setDeleteError('');reload()}}>재조회</PixelButton></PixelNotice></div>
         : <p role="alert">{deleteError} <button onClick={()=>{setDeleteError('');reload()}}>재조회</button></p>)}
       {focusNotice && <p role="status">{focusNotice} {savedFocus && !anchor && <button onClick={()=>{
@@ -345,14 +480,22 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
         setBlogSelection({date:savedFocus.startDate,id:savedFocus.id})
         setSavedPosition({date:savedFocus.startDate,time:savedFocus.startTime})
       }}>Timeline에서 보기</button>} <button onClick={()=>setFocusNotice('')}>닫기</button></p>}
-      {headerSlot && createPortal(<FocusControls editing={!!anchor} focus={focus} onRecord={recordFocus}/>,headerSlot)}
-      {page!=='Planner' && focus.error && <p role="alert">{focus.error} <button onClick={focus.refresh}>다시 확인</button></p>}
-      {home || time ? (
-        <div className="day-workspace" data-home={home || undefined} data-pixel-journal={time || undefined} data-pixel-day={pixelDay || undefined} data-pixel-controls={time || undefined}>
-          <h2 className="page-title">{page}</h2>
+      {page!=='Planner & Focus' && focus.error && <p role="alert">{focus.error} <button onClick={focus.refresh}>다시 확인</button></p>}
+      {linkedRecord?.page===page && <div className="linked-back" data-pixel-controls>
+        <PixelButton onClick={()=>window.history.back()}>← 이전 화면</PixelButton>
+      </div>}
+      {(home || time || linkedRecord) && (
+        <div className="day-workspace" hidden={!home && !time} data-home={home || undefined} data-pixel-journal={!home || undefined} data-pixel-day={!home && view==='Day' || undefined} data-pixel-controls={time || undefined}>
+          <h2 className="page-title">{home?'Home':'Timeline & Blog'}</h2>
           <div className={home ? 'home-grid' : 'home-grid home-grid--time'}>
             <div className="home-timeline">
-              <Timeline navigationLocked={!!anchor || blogEditing} liveFocus={liveFocus} archives={archives.rows as Archive[]} onOpenTravel={id=>{navigate('Travel');setArchiveId(id)}} token={token} calendarRevision={calendarRevision} onMoveGroup={moveGroup} onMovePlan={movePlan} draftStore={draftStore} selection={anchor?.selection} view={home?'Day':view} setView={setView} plans={plans.rows as Plan[]} highlights={mapPick?.ids} selectedId={anchor?.block?.id} onMove={moveBlock} key={home ? 'compact' : 'detail'} compact={home} blocks={loadedBlocks} date={date} savedPosition={savedPosition} onDate={next => { setBlogSelection(null); setAnchor(null); setSavedPosition(null); setMapPick(null); setDate(next) }} onAdd={next => {
+              <Timeline navigationLocked={!!anchor || blogEditing} liveFocus={liveFocus} archives={archives.rows as Archive[]} onOpenTravel={id=>openLinkedRecord({page:'Travel',id})} token={token} calendarRevision={calendarRevision} onMoveGroup={moveGroup} onMovePlan={movePlan} draftStore={draftStore} selection={anchor?.selection} view={home?'Day':view} setView={setView} plans={plans.rows as Plan[]} highlights={mapPick?.ids} selectedId={anchor?.block?.id ?? (!home && view==='Week' && blogSelection?.date===date ? blogSelection.id : undefined)} onMove={moveBlock} key={home ? 'compact' : 'detail'} compact={home} blocks={loadedBlocks} date={date} savedPosition={savedPosition} onDate={next => { setBlogSelection(null); setAnchor(null); setSavedPosition(null); setMapPick(null); setDate(next) }}
+                onSelectWeekBlock={(nextDate, block) => {
+                  setSavedPosition(null)
+                  setMapPick(null)
+                  setDate(nextDate)
+                  setBlogSelection({date:nextDate,id:block.id})
+                }} onAdd={next => {
                   if (time && next.block && next.date) {
                     setDate(next.date)
                     setBlogSelection({date:next.date,id:next.block.id})
@@ -365,7 +508,10 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
             <div className="home-story">
               {loading || loadError ? <section className="surface feature-status">
                 <h2>Daily Blog</h2><p>{loading ? '기록을 불러오는 중…' : '기록을 불러오지 못했어요.'}</p>
-              </section> : <DailyBlog editorial={time} archives={archives.rows as Archive[]} onEditingChange={setBlogEditing} onMetadataChange={()=>setCalendarRevision(n=>n+1)} token={token} selectedId={time && blogSelection?.date === date ? blogSelection.id : undefined} detail={time} highlights={mapPick?.ids} blocks={blocks} date={date} onOpen={(block, element) => {
+              </section> : <DailyBlog editorial={!home} onOpenArchive={archive=>{
+                const destination=archive.kind==='travel'?'Travel':archive.kind==='reading'?'Reading':'Logbooks'
+                openLinkedRecord({page:destination,id:archive.id})
+              }} onOpenPlace={place=>openLinkedRecord({page:'Places',place})} archives={archives.rows as Archive[]} onEditingChange={setBlogEditing} onMetadataChange={()=>setCalendarRevision(n=>n+1)} token={token} selectedId={!home && blogSelection?.date === date ? blogSelection.id : undefined} detail={!home} highlights={mapPick?.ids} blocks={blocks} date={date} onOpen={(block, element) => {
                 setSavedPosition({ date, time: block.startDate === date ? block.startTime : '00:00' })
                 if (time) setBlogSelection({date,id:block.id})
                 setAnchor({ block, element })
@@ -381,12 +527,13 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
           </div>
 
         </div>
-      ) : page === 'Planner' ? <div className="planner-focus"><div>{
+      )}
+      {home || time ? null : page === 'Planner & Focus' ? <div className="phase-eight planner-focus" data-pixel-controls><div>{
         plans.loading ? <p role="status">계획을 불러오는 중…</p>
           : plans.error ? <p role="alert">{plans.error} <button type="button" onClick={plans.reload}>다시 불러오기</button></p>
           : <>{planActions.error && <p role="alert">{planActions.error}</p>}
-            <Planner archives={archives.rows as Archive[]} selectedId={focus.current ? focus.current.plan_id??undefined : focusPlan?.id} onSelect={selectFocusPlan} canStart={focus.canStart} onPerform={recordAsPlanned} blocks={blocks} onRecord={(element, plan, block) => setAnchor({element,plan,source:{plan:plan.id},block,title:plan.title,date:plan.day ?? date,time:plan.start_time?.slice(0,5)})} plans={plans.rows as Plan[]} change={planActions.change} busy={planActions.busy} /></>
-      }</div><Focus editing={!!anchor} selectedPlan={focusPlan} onSelectPlan={selectFocusPlan} focus={focus} blocks={blocks} plans={plans.rows as Plan[]} archives={archives.rows as Archive[]} onRecord={recordFocus}/></div> : page === 'Logbooks' || page === 'Reading' || page === 'Travel' ? (
+            <Planner archives={archives.rows as Archive[]} selectedId={focus.current ? focus.current.plan_id??undefined : focusPlan?.id} onSelect={openFocusPlan} canStart={focus.canStart} onPerform={recordAsPlanned} blocks={blocks} onRecord={(element, plan, block) => setAnchor({element,plan,source:{plan:plan.id},block,title:plan.title,date:plan.day ?? date,time:plan.start_time?.slice(0,5)})} plans={plans.rows as Plan[]} change={planActions.change} busy={planActions.busy} /></>
+      }</div><Focus selectedPlan={focusPlan} onSelectPlan={selectFocusPlan} focus={focus} blocks={blocks} plans={plans.rows as Plan[]} archives={archives.rows as Archive[]} onRecord={recordFocus}/></div> : page === 'Logbooks' || page === 'Reading' || page === 'Travel' ? (
         loading ? <p role="status">활동을 불러오는 중…</p>
           : loadError ? <p role="alert">{loadError} <button type="button" onClick={reload}>다시 불러오기</button></p>
           : <ArchiveView onLogbookDeleted={()=>{plans.reload();focus.refresh()}} onOpenBlock={(block,element)=>setAnchor({block,element})} onLinksChanged={reload} plans={plans.rows as Plan[]} archiveRevision={archiveRevision} onSelect={setArchiveId} initialId={archiveId} key={page} page={page} blocks={blocks} token={token} onArchivesChanged={archives.reload} />
@@ -394,13 +541,26 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
         loading ? <p role="status">기록을 불러오는 중…</p>
           : loadError ? <p role="alert">{loadError} <button type="button" onClick={reload}>다시 불러오기</button></p>
           : page === 'Search' ? <SearchRecords onOpen={(block, element) => setAnchor({ block, element })} key={search?.revision} blocks={blocks} query={search?.value ?? ''} />
-          : page === 'Insight' ? <Insight blocks={blocks} date={date} onDate={setDate} />
+          : page === 'Insight' ? <>
+            <Insight blocks={blocks} date={date} onDate={next=>{setMapPick(null);setDate(next)}} />
+            <details className="surface feature-status">
+              <summary>Life Map · Life Overview</summary>
+              <LifeMap data={homeTime} selection={mapPick?.key} onPick={(key,ids)=>setMapPick(key && key!==mapPick?.key ? {key,ids} : null)} />
+              {mapPick && <button type="button" onClick={()=>{
+                navigate('Timeline & Blog')
+                setView('Day')
+                setMapPick(mapPick)
+              }}>선택한 활동을 Timeline에서 보기</button>}
+              <LifeOverview blocks={blocks} archives={archives.rows as Archive[]} groups={groups.rows as {id:string;title:string}[]} status={archives.error || (archives.loading ? '불러오는 중…' : '')} onOpen={(next,id)=>{navigate(next);setArchiveId(id)}} />
+            </details>
+          </>
+          : page === 'Places' ? <PlacesView initialPlace={linkedRecord?.page==='Places'?linkedRecord.place:undefined} blocks={blocks} onOpen={(block,element)=>setAnchor({block,element})} />
           : <RecordArea key={page} page={page} blocks={blocks} />
       ) : <FeatureStatus title={page} />}
           {anchor && (
             <BlockPopover pixelDay={time} anchor={anchor} onClose={() => setAnchor(null)}>
               {scheduled && (home || time && (view==='Day' || view==='Week')) && canMeasure(scheduled) &&
-                <button type="button" disabled={!focus.canStart} onClick={()=>{selectFocusPlan(scheduled);navigate('Planner')}}>Focus 연결</button>}
+                <button type="button" disabled={!focus.canStart} onClick={()=>{openFocusPlan(scheduled)}}>Focus 연결</button>}
               {anchor.source && <p>{'plan' in anchor.source ? '계획에 연결 · 실제 활동 시각을 확인하세요.' : `집중 ${Math.floor(anchor.source.focusedMs / 1000)}초 · 저장하면 이 Block에 측정 시작·종료 시각을 적용합니다.`}</p>}
               {time && editing && <button onClick={()=>setAnchor({element:anchor.element,seed:{...editing},date:editing.startDate,time:editing.startTime})}>Block 복제</button>}
               {scheduled && !scheduledBlock ? <PlanForm archives={archives.rows as Archive[]} plan={scheduled} busy={planActions.busy} onSubmit={async body=>{

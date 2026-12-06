@@ -124,3 +124,36 @@
   display:block; position:absolute; inset-inline-end:7px; padding:2px 3px;
   background:var(--mocha); color:var(--ivory); white-space:nowrap;
 }
+
+.timeline[data-period="week"] .week-untimed button[data-kind="schedule"],
+.timeline[data-period="month"] button[data-month-kind="schedule"] {
+  border:1px solid var(--latte);
+  background:var(--ivory);
+  color:var(--walnut);
+}
+
+/* The hourly hit area sits below the Week records. Gaps still receive clicks. */
+.timeline[data-period="week"] .timeline__marks {
+  z-index:2;
+  pointer-events:none;
+}
+.timeline[data-period="week"] .day-keycap[data-plan] {
+  --key-outline:var(--latte);
+}
+
+[data-pixel-journal] .timeline[data-period="day"] .day-untimed { display:flex; flex-wrap:wrap; gap:4px; }
+[data-pixel-journal] .timeline[data-period="day"] .day-untimed:empty { display:none; }
+[data-pixel-journal] .timeline[data-period="day"] .day-untimed button {
+  display:inline-flex; align-items:center; gap:4px; padding:2px 6px; min-height:20px;
+  border:1px solid var(--latte); border-radius:0; background:var(--theme-slot-face,var(--ivory));
+  color:var(--mocha); font:var(--ui-label-weight) 11px/1.2 var(--ui-label-font);
+  box-shadow:inset 1px 1px var(--theme-inset),inset -1px -1px var(--theme-highlight);
+}
+[data-pixel-journal] .timeline[data-period="day"] .day-untimed .day-trip-label {
+  background:var(--category-self-care); border-color:var(--category-side-self-care);
+  box-shadow:inset 0 -2px var(--category-side-self-care),inset 0 1px var(--theme-highlight);
+}
+[data-pixel-journal] .timeline[data-period="day"] .day-untimed [data-kind="deadline"] {
+  background:var(--mocha); color:var(--ivory); box-shadow:none;
+}
+[data-pixel-journal] .timeline[data-period="day"] .day-untimed .pixel-icon { width:12px; height:12px; }

@@ -5,5 +5,22 @@
       "source": "/api/:path*",
       "destination": "https://b-lock-service-backend.onrender.com/api/:path*"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/home",
+      "destination": "/?view=today",
+      "permanent": false
+    },
+    {
+      "source": "/planner",
+      "destination": "/?view=planner-focus",
+      "permanent": false
+    },
+    {
+      "source": "/focus",
+      "destination": "/?view=planner-focus",
+      "permanent": false
+    }
   ]
 }

@@ -2,13 +2,19 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
+import { PixelButton, PixelInput, PixelNotice } from './PixelControls'
 
-export default function AuthGate({ children }: { children: (token: string, query: { value: string; revision: number } | null, userId:string,focusSlot:HTMLDivElement|null) => ReactNode }) {
-  const [session, setSession] = useState<Session | null | undefined>(undefined)
+export default function AuthGate({ children }: { children: (token: string, query: { value: string; revision: number } | null, userId:string,startToday:boolean, todayRequest:number) => ReactNode }) {
+  const [{session,startToday},setAuth] = useState<{session:Session|null|undefined;startToday:boolean}>({
+    session:undefined,startToday:false,
+  })
 
   useEffect(() => {
     if (!supabase) return
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => setSession(current))
+    const { data } = supabase.auth.onAuthStateChange((_event, current) => setAuth(previous => ({
+      session:current,
+      startToday:!!current && (previous.session===null || previous.startToday),
+    })))
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -16,7 +22,7 @@ export default function AuthGate({ children }: { children: (token: string, query
   if (session === undefined) return <p role="status">로그인 상태 확인 중…</p>
   if (!session) return <LoginForm />
   // 계정 전환 시 폼과 Timeline의 조회 상태를 초기화한다.
-  return <Account key={session.user.id}>{(query,slot) => children(session.access_token, query, session.user.id,slot)}</Account>
+  return <Account key={session.user.id}>{(query,todayRequest) => children(session.access_token, query, session.user.id,startToday,todayRequest)}</Account>
 }
 
 function LoginForm() {
@@ -43,20 +49,29 @@ function LoginForm() {
   }
 
   return (
-    <form className="login-form" onSubmit={login}>
-      <h1>B-LOCK</h1>
-      <h2>로그인</h2>
-      <label>이메일<input type="email" name="email" autoComplete="username" required /></label>
-      <label>비밀번호<input type="password" name="password" autoComplete="current-password" required /></label>
-      <button type="submit" disabled={busy}>{busy ? '로그인 중…' : '로그인'}</button>
-      {error && <p role="alert">{error}</p>}
-    </form>
+    <div className="login-screen" data-pixel-controls>
+      <section className="login-panel" aria-labelledby="login-title">
+        <header className="login-title-bar">
+          <h1 id="login-title">로그인</h1>
+        </header>
+        <form className="login-form" onSubmit={login}>
+          <div className="login-intro">
+            <p className="login-brand">B-LOCK</p>
+            <p>Block으로 기록하고, Blog로 읽고, 기억을 Lock하다.</p>
+          </div>
+          <PixelInput label="이메일" type="email" name="email" autoComplete="username" required />
+          <PixelInput label="비밀번호" type="password" name="password" autoComplete="current-password" required />
+          <PixelButton type="submit" variant="primary" disabled={busy}>{busy ? '로그인 중…' : '로그인'}</PixelButton>
+          {error && <PixelNotice kind="error">{error}</PixelNotice>}
+        </form>
+      </section>
+    </div>
   )
 }
 
-function Account({ children }: { children: (query: { value: string; revision: number } | null,slot:HTMLDivElement|null) => ReactNode }) {
+function Account({ children }: { children: (query: { value: string; revision: number } | null,todayRequest:number) => ReactNode }) {
   const [query, setQuery] = useState<{ value: string; revision: number } | null>(null)
-  const [slot,setSlot]=useState<HTMLDivElement|null>(null)
+  const [todayRequest,setTodayRequest]=useState(0)
   const [logoutError, setLogoutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
 
@@ -77,8 +92,8 @@ function Account({ children }: { children: (query: { value: string; revision: nu
   return (
     <>
       <header className="service-bar">
-        <span className="service-brand">B-LOCK</span>
-        <div className="focus-slot" ref={setSlot}/>
+        <button type="button" className="service-brand service-brand-link" aria-label="B-LOCK · 오늘의 Timeline & Blog"
+          onClick={()=>{setQuery(null);setTodayRequest(n=>n+1)}}>B-LOCK</button>
         <details className="account-menu">
           <summary>계정</summary>
           <div>
@@ -95,7 +110,7 @@ function Account({ children }: { children: (query: { value: string; revision: nu
           <button type="submit">검색</button>
         </form>
       </header>
-      {children(query,slot)}
+      {children(query,todayRequest)}
     </>
   )
 }

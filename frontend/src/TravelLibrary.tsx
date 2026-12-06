@@ -1,3 +1,4 @@
+import {PixelButton} from './PixelControls'
 import {useEffect,useState,type ReactNode} from 'react'
 import type {Archive,Link,Note,Plan} from './workspaceApi'
 import type {Change} from './useWorkspace'
@@ -59,18 +60,18 @@ export function TravelLibrary({trips,trip,select,blocks,links,notes,plans,candid
     const fields={title:data.get('title'),departure_date:data.get('departure_date')||null,end_date:data.get('end_date')||null}
     if(await change('archives',trip?'PATCH':'POST',trip?fields:{...fields,kind:'travel'},trip?.id))setEditing(false)
   }}><label>여행 이름<input name="title" defaultValue={trip?.title} required maxLength={160}/></label>
-    <TravelDates travel={trip}/><button disabled={busy}>여행 저장</button><button type="button" disabled={busy} onClick={()=>setEditing(false)}>취소</button></form>
+    <TravelDates travel={trip}/><PixelButton type="submit" variant="primary" disabled={busy}>여행 저장</PixelButton><button type="button" disabled={busy} onClick={()=>setEditing(false)}>취소</button></form>
   if(!trip){
     const today=seoulDateTime(new Date()).date
     const status=(t:Archive)=>!t.departure_date||!t.end_date?'기간 미정':today<t.departure_date?'예정':today>t.end_date?'지난 여행':'진행 중'
-    return <><button aria-expanded={editing} onClick={()=>setEditing(!editing)}>여행 추가</button>{form}{photoStatus}
+    return <><PixelButton variant="primary" icon="add" aria-expanded={editing} onClick={()=>setEditing(!editing)}>여행 추가</PixelButton>{form}{photoStatus}
       {!trips.length&&<p>등록한 여행이 여기에 표시됩니다.</p>}
       {['진행 중','예정','지난 여행','기간 미정'].map(label=>{
         const rows=trips.filter(t=>status(t)===label).sort((a,b)=>(label==='지난 여행'?-1:1)*(a.departure_date??'').localeCompare(b.departure_date??'')||a.title.localeCompare(b.title))
-        return rows.length>0&&<section key={label}><h3>{label}</h3><ul className="plain-records">{rows.map(t=>{
+        return rows.length>0&&<section className="phase-logbook-group" key={label}><h3>{label}</h3><ul className="phase-logbooks travel-cards">{rows.map(t=>{
           const cover=photos.find(p=>p.trip_id===t.id)
-          return <li key={t.id}>{cover&&<BlogPhoto key={cover.photo} token={token} photo={cover.photo}/>}
-            <button onClick={()=>select(t.id)}>{t.title}</button> <small>{period(t)}</small></li>
+          return <li className="phase-logbook-card" key={t.id}>{cover&&<BlogPhoto key={cover.photo} token={token} photo={cover.photo}/>}
+            <PixelButton icon="move" onClick={()=>select(t.id)}>{t.title}</PixelButton><p><small>{period(t)}</small></p></li>
         })}</ul></section>
       })}</>
   }
@@ -83,9 +84,9 @@ export function TravelLibrary({trips,trip,select,blocks,links,notes,plans,candid
   const paid=blocks.filter(b=>b.amountKrw!=null)
   const routes=blocks.filter(isTravelBlock)
   return <LogbookDetail book={trip} blocks={blocks} links={links} notes={notes} change={change} busy={busy} onOpenBlock={onOpenBlock}
-    blockExtras={b=><>{isTravelBlock(b)?<p><TravelRoute block={b}/></p>:b.placeId&&<p><PlaceLabel id={b.placeId} alias={b.place}/></p>}
-      {!!b.people?.length&&<p>함께한 사람 · {b.people.join(', ')}</p>}{!!b.menus?.length&&<p>메뉴 · {b.menus.join(', ')}</p>}
-      {b.amountKrw!=null&&<p>지출 · {BigInt(b.amountKrw).toLocaleString()}원</p>}
+    blockExtras={b=><>{isTravelBlock(b)?<p><TravelRoute block={b}/></p>:b.placeId&&<p className="phase-record-meta"><PlaceLabel id={b.placeId} alias={b.place}/></p>}
+      {!!b.people?.length&&<p className="phase-record-meta">함께한 사람 · {b.people.join(', ')}</p>}{!!b.menus?.length&&<p className="phase-record-meta">메뉴 · {b.menus.join(', ')}</p>}
+      {b.amountKrw!=null&&<p className="phase-record-meta">지출 · {BigInt(b.amountKrw).toLocaleString()}원</p>}
       {photos.filter(p=>p.trip_id===trip.id&&p.block_id===b.id).map((p,i)=><BlogPhoto key={p.photo+i} token={token} photo={p.photo}/>)}</>}
     management={<><p>{period(trip)}</p><button aria-expanded={editing} onClick={()=>setEditing(!editing)}>여행 정보 수정</button>{form}
       <h4>방문 장소 · {places.size}곳</h4>{places.size?[...places].map(([key,b])=><div key={key}><PlaceLabel id={b.placeId} alias={b.place}/></div>):<p>기록된 장소가 없어요.</p>}

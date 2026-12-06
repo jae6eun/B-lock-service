@@ -24,19 +24,36 @@
 .logbook-editor label {display:grid; gap:.2rem; font-size:.8rem}
 .logbook-editor :is(input,textarea) {width:100%; box-sizing:border-box}
 @media(max-width:760px){.logbook-columns{grid-template-columns:1fr}.logbook-feed{border-left:none;border-top:1px solid var(--line);padding:1rem 0}}
-.logbook-chart {margin:1.25rem 0;font-variant-numeric:tabular-nums}
-.logbook-chart-nav {display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem;font-size:.82rem}
-.logbook-chart-nav button {padding:.15rem .45rem}
-.logbook-chart-nav [aria-pressed=true] {background:var(--ink);color:var(--paper)}
-.logbook-calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin:.5rem 0}
-.logbook-calendar-grid button {min-width:0;padding:.15rem 0;font-size:.75rem;background:var(--paper);border:1px solid var(--line);border-radius:3px}
-.logbook-calendar-grid [data-level="1"] {border-style:dashed;border-color:var(--ink)}
-.logbook-calendar-grid [data-level="2"] {background:#d6e9e7;color:#173e39}
-.logbook-calendar-grid [data-level="3"] {background:#8abbb4;color:#10342f}
-.logbook-calendar-grid [data-level="4"] {background:#35685f;color:white}
-.logbook-calendar-grid [aria-pressed=true] {outline:2px solid var(--ink);outline-offset:-2px}
-.logbook-chart p,.logbook-trend {font-size:.76rem}
-.logbook-trend {list-style:none;padding:0;display:grid;gap:.35rem}
-.logbook-trend li {display:grid;grid-template-columns:4.1rem 1fr auto;align-items:center;gap:.4rem}
-.logbook-track {height:.45rem;background:var(--line)}
-.logbook-track i {display:block;height:100%;background:#35685f}
+
+.logbook-detail .logbook-chart { margin:10px 0; font-variant-numeric:tabular-nums; }
+.logbook-detail .logbook-chart-header { display:flex; align-items:center; justify-content:space-between; gap:5px; margin-bottom:3px; }
+.logbook-detail .logbook-chart-header h4 { margin:0; font-size:12px; }
+.logbook-chart-nav { display:flex; gap:3px; }
+.logbook-chart-nav .px-button { min-width:0; min-height:20px; padding:2px 5px; font-size:10px; }
+.logbook-heatmap-scroll { overflow-x:auto; scrollbar-width:thin; }
+.logbook-calendar-grid { --heat-cell:8px; display:grid; width:max-content; gap:2px; grid-template-rows:12px repeat(7,var(--heat-cell)); }
+.heat-month,.heat-weekday { font:400 9px/1 var(--ui-label-font); color:var(--walnut); white-space:nowrap; }
+.heat-weekday { grid-column:1; align-self:center; }
+.logbook-detail .logbook-calendar-grid button,.heat-legend i {
+  width:var(--heat-cell,8px); height:var(--heat-cell,8px); padding:0;
+  border:1px solid var(--theme-rule); border-radius:0; background:var(--ivory); box-shadow:none;
+}
+.logbook-heatmap [data-level="1"] { border-color:var(--walnut); border-style:dotted; }
+.logbook-heatmap [data-level="2"] { background:var(--cream); }
+.logbook-heatmap [data-level="3"] { background:var(--latte); }
+.logbook-heatmap [data-level="4"] { background:var(--walnut); }
+.logbook-detail .logbook-calendar-grid [data-level="2"] { background:var(--cream); }
+.logbook-detail .logbook-calendar-grid [data-level="3"] { background:var(--latte); }
+.logbook-detail .logbook-calendar-grid [data-level="4"] { background:var(--walnut); }
+.logbook-calendar-grid button[aria-pressed=true] { outline:1px solid var(--mocha); outline-offset:0; }
+.heat-legend { min-height:16px; display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:10px; color:var(--walnut); }
+.heat-legend > div { display:flex; gap:2px; margin-inline-start:auto; }
+.logbook-trend-chart { display:grid; grid-template-columns:24px minmax(0,1fr); gap:4px; }
+.logbook-trend-scale { display:flex; flex-direction:column; justify-content:space-between; height:54px; font:400 10px/1 var(--pixel-date); }
+.logbook-trend { display:grid; gap:4px; list-style:none; padding:0; margin:0; }
+.logbook-trend li { position:relative; min-width:0; display:grid; justify-items:center; gap:3px; font:400 10px/1 var(--pixel-date); white-space:nowrap; }
+.logbook-track { width:min(65%,22px); height:54px; border:1px solid var(--theme-rule); background:var(--ivory); display:flex; align-items:end; }
+.logbook-track i { display:block; width:100%; background:var(--walnut); }
+.logbook-trend-tip { display:none; position:absolute; inset-block-end:100%; inset-inline-start:0; z-index:1; padding:4px; border:1px solid var(--latte); background:var(--ivory); }
+.logbook-trend li:nth-last-child(-n+3) .logbook-trend-tip { inset-inline: auto 0; }
+.logbook-trend li:is(:hover,:focus-visible) .logbook-trend-tip { display:block; }

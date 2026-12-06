@@ -1,3 +1,4 @@
+import {PixelButton} from './PixelControls'
 import {useEffect,useRef,useState} from 'react'
 import type {FormEvent,ReactNode} from 'react'
 import type {Archive,Link,Note} from './workspaceApi'
@@ -58,7 +59,7 @@ function BookForm({book,change,busy,onClose}:{book?:Archive;change:Change;busy:b
     }catch(cause){setError(cause instanceof Error?cause.message:'표지 파일을 확인하세요.')}
     finally{setPreparing(false)}
   }
-  return <dialog className="reading-dialog" ref={dialog} aria-labelledby="reading-form-title" onCancel={e=>{e.preventDefault();if(!busy&&!preparing)onClose()}}>
+  return <dialog className="reading-dialog phase-eight" data-pixel-controls ref={dialog} aria-labelledby="reading-form-title" onCancel={e=>{e.preventDefault();if(!busy&&!preparing)onClose()}}>
     <header><h3 id="reading-form-title">{book?'책 정보 편집':'새 책 등록'}</h3><button onClick={onClose} disabled={busy||preparing}>닫기</button></header>
     <form className="compact-editor" onSubmit={submit}>
     <label>책 제목<input name="title" required maxLength={160} defaultValue={book?.title}/></label>
@@ -81,7 +82,7 @@ function BookForm({book,change,busy,onClose}:{book?:Archive;change:Change;busy:b
     <label>표지 이미지<input type="file" name="cover" accept="image/jpeg,image/png,image/webp"/></label>
     {book?.cover_image&&<label><input type="checkbox" name="removeCover"/>기존 표지 제거</label>}
     {error&&<p role="alert">{error}</p>}
-    <button disabled={busy||preparing}>{book?'책 정보 저장':'책 등록'}</button>
+    <PixelButton variant="primary" type="submit" disabled={busy||preparing}>{book?'책 정보 저장':'책 등록'}</PixelButton>
   </form></dialog>
 }
 function BookCover({book}:{book:Archive}){
@@ -142,17 +143,18 @@ export function ReadingLibrary({year,setYear,books,links,notes,blocks,book,selec
     <option value="">전체 기간</option>{[...new Set([...years,...(year?[year]:[])])].sort().reverse().map(y=><option key={y} value={y}>{y}년</option>)}
   </select></label>
   if(!book)return <>
-    <header className="reading-toolbar">{yearFilter}<button onClick={()=>setEditing(true)}>새 책 등록</button></header>
+    <header className="reading-toolbar">{yearFilter}<PixelButton variant="primary" icon="add" onClick={()=>setEditing(true)}>새 책 등록</PixelButton></header>
     <p>서재 전체 {books.length}권 · 읽은 책 {readBooks.size}권 · 완독 {finishedBooks.length}권</p>
     <Statistics stats={shelfStats}/>
     <div className="reading-filters" role="group" aria-label="독서 상태 필터">{(['','reading','finished','to_read','paused'] as const).map(id=>
-      <button key={id} aria-pressed={id===statusFilter} onClick={()=>setStatusFilter(id)}>{id?statuses[id]:'전체'}</button>)}</div>
+      <PixelButton key={id} variant={id===statusFilter?'primary':'secondary'} aria-pressed={id===statusFilter} onClick={()=>setStatusFilter(id)}>{id?statuses[id]:'전체'}</PixelButton>)}</div>
     {form}
     {!shelf.length?<p>{books.length?'조건에 맞는 책이 없어요.':'등록한 책이 여기에 표시됩니다.'}</p>:
       <ul className="reading-shelf">{shelf.map(b=><li key={b.id}><button className="reading-card" aria-label={b.title} onClick={()=>select(b.id)}>
         <BookCover book={b}/><strong>{b.title}</strong><small>{b.author||'저자 미지정'}</small>
         <span>{b.reading_status?statuses[b.reading_status]:'상태 미지정'} · {b.total_pages?Number((100*progress(b)/b.total_pages).toFixed(1))+'%':'진행률 미정'}</span>
         <small>{b.rating?'★ '+b.rating+' / 5':'별점 미입력'}</small>
+        {!!b.total_pages && <progress aria-label={b.title+' 읽기 진행률'} value={progress(b)} max={b.total_pages}/>}
       </button></li>)}</ul>}
   </>
   const connected=bookLinks.filter(l=>l.archive_id===book.id)
@@ -170,7 +172,7 @@ export function ReadingLibrary({year,setYear,books,links,notes,blocks,book,selec
       {stats.days>0&&<details><summary>독서한 날짜</summary>{stats.dates.join(' · ')}</details>}
       {book.prior_pages!=null&&<p>이전에 읽은 분량 · {book.prior_pages}쪽</p>}
       {!book.total_pages&&pages>0&&<p>전체 기간 읽은 페이지 · {pages}쪽</p>}
-      {book.total_pages&&<p>전체 기간 읽은 페이지 {pages} / {book.total_pages}쪽 · {Number((100*pages/book.total_pages).toFixed(1))}%</p>}
+      {!!book.total_pages&&<div><p>전체 기간 읽은 페이지 {pages} / {book.total_pages}쪽 · {Number((100*pages/book.total_pages).toFixed(1))}%</p><progress aria-label="읽기 진행률" value={pages} max={book.total_pages}/></div>}
       <details><summary>통계 도움말</summary><small>독서로 표시하거나 읽은 범위를 남긴 활동을 집계합니다. 여러 책에 연결한 범위와 장·절 표기는 페이지 계산에서 제외합니다.</small></details>
       <button onClick={()=>setEditing(true)}>책 정보 편집</button>{form}
       <details><summary>책 관리</summary>

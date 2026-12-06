@@ -1,6 +1,7 @@
 .timeline { --time-width: 3rem; --place-width: 27%; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: .45rem; background: white; }
 .timeline__header, .timeline__dates { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .timeline__header { justify-content: space-between; }
+.timeline-add-placeholder { visibility: hidden; }
 .timeline h2 { margin: 0; font-size: 1.15rem; }
 .timeline__dates { margin: .35rem 0; }
 .timeline__dates input { min-width: 0; max-width: 100%; padding: .35rem; border: 1px solid #d9dde2; border-radius: .35rem; font: inherit; }
