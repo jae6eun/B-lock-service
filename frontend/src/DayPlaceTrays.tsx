@@ -1,4 +1,3 @@
-import {dayActivityLayout} from './dayActivityLayout'
 import type { CSSProperties } from 'react'
 import { ActivityBlock, type ActivitySegment } from './ActivityBlock'
 import type { BlockAnchor } from './BlockPopover'
@@ -83,13 +82,7 @@ export function DayPlaceTrays({ stays, segments, schedules = [], movedIds, group
   // Give a shared tray space for its own simultaneous activities before placing it beside a plan.
   const layout = units.map(unit => {
     const activities = columns(unit.records.map(segment => ({ start: segment.startMinute, end: hitEnd(segment), segment })))
-    const boxes=unit.stay && !unit.records.some(record=>hitEnd(record)>record.endMinute)
-      ? dayActivityLayout(unit.records).boxes : undefined
-    if(boxes){
-      const order=new Map(Array.from(boxes.keys(),(id,index)=>[id,index]))
-      activities.sort((a,b)=>(order.get(a.item.segment.block.id)??0)-(order.get(b.item.segment.block.id)??0))
-    }
-    return { ...unit, boxes, layoutEnd: Math.max(unit.end,...unit.records.map(hitEnd)), activities, span: Math.max(1, ...activities.map(activity => activity.count)) }
+    return { ...unit, layoutEnd: Math.max(unit.end,...unit.records.map(hitEnd)), activities, span: Math.max(1, ...activities.map(activity => activity.count)) }
   })
   return <div className="day-tray-layer">{columns(layout.map(unit=>({ ...unit, end:unit.layoutEnd, visualEnd:unit.end })), unit => unit.span).map(({ item: unit, lane, count, span }) => {
     const { stay, start, visualEnd: end, records } = unit
@@ -124,7 +117,7 @@ export function DayPlaceTrays({ stays, segments, schedules = [], movedIds, group
         const block = segment.block
         const currentDraft = draft?.block.id === block.id ? draft : undefined
         return <ActivityBlock key={block.id} segment={segment} hourHeight={hourHeight} unitStart={start} unitEnd={end}
-          box={unit.boxes?.get(block.id)} inTray={!!hasPlace} lane={lane} laneCount={count} selected={selectedId === block.id}
+          inTray={!!hasPlace} lane={lane} laneCount={count} selected={selectedId === block.id}
           muted={!plan && highlights && !highlights.includes(block.id)} draft={currentDraft} plan={plan}
           onSelect={element => { if (!currentDraft) onAdd({ date, ...(plan ? { editPlan: plan } : { block }), element }) }} />
       })}</div>
