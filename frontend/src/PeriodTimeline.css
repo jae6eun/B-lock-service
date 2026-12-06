@@ -1,0 +1,126 @@
+.timeline .timeline-date-field[data-period-date="week"] { width:226px; }
+.timeline .timeline-date-field[data-period-date="week"] > time { font-size:18px; }
+.timeline .timeline-date-field[data-period-date="month"] { width:119px; }
+
+.timeline[data-period="week"] .timeline__viewport {
+  border:1px solid var(--frost-rule); border-radius:0; background:var(--ivory);
+}
+.timeline[data-period="week"] :is(.week-head,.week-head > span,.week-clock) {
+  background:var(--cream); color:var(--mocha);
+}
+.timeline[data-period="week"] .week-head > button {
+  display:flex; gap:4px; align-items:center; justify-content:center; min-height:32px; padding:2px;
+  border:0; border-inline-end:1px solid var(--theme-rule); border-bottom:1px solid var(--latte);
+  border-radius:0; background:var(--cream); color:var(--mocha);
+  font:400 13px/1 var(--pixel-date); font-synthesis:none; white-space:nowrap;
+}
+.timeline[data-period="week"] .week-head > button[aria-pressed="true"] {
+  background:var(--latte); box-shadow:inset 0 -2px var(--walnut);
+}
+.timeline[data-period="week"] .week-head > button[data-today] time { text-decoration:underline; text-underline-offset:3px; }
+.timeline[data-period="week"] :is(.week-head button,.week-deadline,.week-ranges button,.week-untimed button):focus-visible {
+  outline:2px solid var(--mocha); outline-offset:-2px;
+}
+.timeline[data-period="week"] .week-clock {
+  font:400 11px/1 var(--pixel-clock); color:var(--walnut); background:var(--ivory);
+}
+.timeline[data-period="week"] .week-clock time { transform:translateY(2px); }
+.timeline[data-period="week"] .timeline__week > section { border-color:var(--theme-rule); }
+.timeline[data-period="week"] .timeline__axis { background:var(--ivory); }
+.timeline[data-period="week"] section[data-selected] > .timeline__axis { background:var(--theme-board); }
+.timeline[data-period="week"] .timeline__hour { border-color:var(--theme-rule); border-top-style:dotted; }
+.timeline[data-period="week"] :is(.week-untimed,.week-ranges) button {
+  border:1px solid var(--theme-rule); border-radius:0; background:var(--ivory); color:var(--walnut);
+  font:500 10px/1.25 var(--ui-label-font);
+}
+.timeline[data-period="week"] .week-untimed button[data-kind="deadline"] {
+  background:var(--mocha); color:var(--ivory);
+}
+.timeline[data-period="week"] .week-deadline {
+  position:absolute; inset-inline-end:0; z-index:5; display:flex; align-items:center; gap:2px;
+  transform:translateY(-50%); padding:2px 3px; border:0; border-radius:0;
+  background:var(--mocha); color:var(--ivory); font:700 10px/1 var(--pixel-body);
+}
+.timeline[data-period="week"] .week-deadline .pixel-icon { width:10px; height:10px; }
+.timeline[data-period="week"] .timeline__axis .day-keycap {
+  --step:1px; --frame:1px; --rest-bottom:3px; --rest-right:2px;
+  --key-outline:var(--activity-outline); --relief-depth:2px; --keycap-gap:2px;
+  position:absolute; inset:auto; min-height:3px; display:block; background:transparent; border:0;
+  border-radius:0; padding:0; pointer-events:auto; text-align:start;
+}
+.timeline[data-period="week"] .timeline__axis .day-keycap[data-density="minimal"] {
+  --rest-bottom:1px; --rest-right:1px; --press-travel:0px;
+}
+.timeline[data-period="week"] .timeline__axis .day-keycap[data-recessed] {
+  --well-face:var(--theme-slot-face,var(--slot-face)); --well-top:var(--theme-inset);
+}
+.timeline[data-period="week"] .day-keycap .pixel-keycap-face { padding:0 3px; }
+.timeline[data-period="week"] .day-keycap .pixel-keycap-face > .pixel-icon,
+.timeline[data-period="week"] .day-keycap .pixel-block-status { display:none; }
+.timeline[data-period="week"] .day-keycap b { font:600 11px/1.12 var(--pixel-body); }
+.timeline[data-period="week"] .day-keycap[data-density="minimal"] b { font-size:9px; }
+.timeline[data-period="week"] .day-keycap:focus-visible { outline:1px solid var(--mocha); z-index:5; }
+
+.life-flower { display:block; width:var(--flower-size,48px); height:var(--flower-size,48px); flex:none; }
+.timeline[data-period="month"] .timeline__month {
+  --month-range-lane:17px; --month-item-lane:32px;
+  gap:0; border:1px solid var(--theme-rule);
+  background:var(--ivory); grid-template-columns:repeat(7,minmax(0,1fr));
+}
+.timeline[data-period="month"] .month-weekday {
+  padding:4px; text-align:center; color:var(--mocha); background:var(--cream);
+  font:400 13px/1 var(--pixel-date); font-synthesis:none;
+}
+.timeline[data-period="month"] .month-cell {
+  display:grid; grid-template-rows:minmax(0,1fr) var(--month-range-lane) var(--month-item-lane);
+  overflow:hidden; min-width:0; border-block-start:1px solid var(--theme-rule);
+  border-inline-end:1px solid var(--theme-rule); position:relative;
+}
+.timeline[data-period="month"] .month-cell[data-selected="true"] {
+  background:var(--theme-board);
+  box-shadow:inset 0 0 0 2px var(--walnut);
+}
+.timeline[data-period="month"] .month-cell .month-date {
+  display:grid; grid-template-columns:1fr auto; grid-template-rows:auto minmax(0,1fr);
+  height:100%; padding:4px 5px 0; background:transparent; border:0; border-radius:0;
+  font:400 13px/1 var(--pixel-date); color:var(--mocha);
+}
+.timeline[data-period="month"] .month-date:focus-visible { outline:2px solid var(--mocha); outline-offset:-2px; }
+.timeline[data-period="month"] .month-date .life-flower {
+  grid-column:1/-1; justify-self:center; align-self:center;
+  width:min(100%,var(--flower-size)); height:100%; max-height:var(--flower-size);
+  --flower-size:50px;
+}
+.timeline[data-period="month"] .month-items { grid-row:3; position:relative; padding:0 3px 2px; overflow:hidden; }
+.timeline[data-period="month"] .month-items button {
+  height:14px; padding:1px 3px; border:0; border-radius:0; background:transparent; color:var(--mocha);
+  font:500 10px/1.05 var(--pixel-body);
+}
+.timeline[data-period="month"] .month-items button[data-month-kind="deadline"] { background:var(--mocha); color:var(--ivory); }
+.timeline[data-period="month"] .month-items[data-overflow] button { max-width:calc(100% - 22px); }
+.timeline[data-period="month"] .month-items .month-more {
+  position:absolute; inset:auto 3px 2px auto; width:auto; max-width:none; color:var(--walnut);
+}
+.timeline[data-period="month"] .month-items button:focus-visible { outline:1px solid var(--caramel); outline-offset:-1px; }
+.timeline[data-period="month"] .timeline__month .month-range {
+  align-self:end; margin:0 3px calc(var(--month-item-lane) + 2px);
+  min-width:0; min-height:0; height:14px; padding:1px 5px;
+  border:0; border-radius:0; clip-path:var(--pixel-cut);
+  background:var(--category-learning); color:var(--mocha);
+  font:500 10px/1.05 var(--pixel-body); text-align:start;
+}
+.timeline[data-period="month"] .timeline__month .month-range[data-range-kind="travel"] { background:var(--category-self-care); }
+.timeline[data-period="month"] .month-range:focus-visible { box-shadow:inset 0 0 0 2px var(--mocha); }
+
+.timeline[data-period="week"] .week-head > button[aria-pressed="true"]:not(:focus-visible),
+.timeline[data-period="month"] .month-date[aria-pressed="true"]:not(:focus-visible) { outline:none; }
+.timeline[data-period="month"] .month-date[aria-pressed="true"] { box-shadow:none; }
+.timeline[data-period="week"] .week-deadline[data-near] {
+  inset-inline-end:calc(var(--deadline-lane,0)*9px);
+  width:8px; height:8px; padding:0; border:1px solid var(--ivory);
+}
+.timeline[data-period="week"] .week-deadline[data-near] > * { display:none; }
+.timeline[data-period="week"] .week-deadline[data-near]:is(:hover,:focus-visible) > time {
+  display:block; position:absolute; inset-inline-end:7px; padding:2px 3px;
+  background:var(--mocha); color:var(--ivory); white-space:nowrap;
+}

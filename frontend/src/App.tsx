@@ -398,7 +398,7 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
           : <RecordArea key={page} page={page} blocks={blocks} />
       ) : <FeatureStatus title={page} />}
           {anchor && (
-            <BlockPopover pixelDay={pixelDay} anchor={anchor} onClose={() => setAnchor(null)}>
+            <BlockPopover pixelDay={time} anchor={anchor} onClose={() => setAnchor(null)}>
               {scheduled && (home || time && (view==='Day' || view==='Week')) && canMeasure(scheduled) &&
                 <button type="button" disabled={!focus.canStart} onClick={()=>{selectFocusPlan(scheduled);navigate('Planner')}}>Focus 연결</button>}
               {anchor.source && <p>{'plan' in anchor.source ? '계획에 연결 · 실제 활동 시각을 확인하세요.' : `집중 ${Math.floor(anchor.source.focusedMs / 1000)}초 · 저장하면 이 Block에 측정 시작·종료 시각을 적용합니다.`}</p>}
@@ -407,7 +407,7 @@ function BlockWorkspace({ token, search,userId,headerSlot }: { headerSlot:HTMLDi
                 const saved=await planActions.change('plans','PATCH',body,scheduled.id)
                 if(saved)setAnchor(null)
                 return saved
-              }}/> : <BlockCreateForm pixelDay={pixelDay} entry={anchor.entry} plan={scheduled}
+              }}/> : <BlockCreateForm pixelDay={time} entry={anchor.entry} plan={scheduled}
                 onConvert={scheduled && scheduled.kind!=='deadline' && scheduled.outcome!=='recorded' ? input=>addBlock(input,false) : undefined} onDraft={draftStore?.publish} measuredTime={!!anchor.focusSeed} allowPlan={(home||time) && !editing && !scheduled && !anchor.source} seed={scheduled ? {context:{type:null,details:{},create:scheduled.draft?.newArchives??[],add:[],remove:[]}} : anchor.plan ? {
                 ...anchor.plan.draft, archiveIds:anchor.plan.draft?.archiveIds?.filter(id=>id!==anchor.plan?.draft?.details?.['자동 연결 여행']), activityName:anchor.plan.draft?.activityName ?? anchor.plan.title, endTime:anchor.plan.end_time?.slice(0,5) ?? anchor.plan.draft?.endClock,
                 endDate:anchor.plan.day && !anchor.plan.draft?.allDay ? new Date(Date.parse(anchor.plan.day)+(anchor.plan.draft?.endOffset??0)*86400000).toISOString().slice(0,10) : undefined,

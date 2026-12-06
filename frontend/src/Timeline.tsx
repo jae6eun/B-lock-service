@@ -1,3 +1,6 @@
+import { ActivityBlock } from './ActivityBlock'
+import { LifeFlower } from './LifeFlower'
+import './PeriodTimeline.css'
 import {useDaySwipe} from './useDaySwipe'
 import type {FocusSession} from './useFocus'
 import { DayDeadlineLayer } from './DayDeadlineLayer'
@@ -76,6 +79,11 @@ const lastDay=Date.parse('9999-12-31')
 function boundedWeekStart(day:string,offset=0){
   const ms=Math.max(firstDay,Math.min(lastDay-6*dayMs,Date.parse(day)+offset*dayMs))
   return new Date(ms).toISOString().slice(0,10)
+}
+
+function weekContaining(day:string) {
+  const weekday=(new Date(day+'T00:00:00Z').getUTCDay()+6)%7
+  return boundedWeekStart(day,-weekday)
 }
 
 function shiftDate(date: string, days: number) {
@@ -159,18 +167,26 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
   const [showTimed,setShowTimed]=useState(false)
   const [zoom, setZoom] = useState(1)
   const [height, setHeight] = useState(0)
+  const [weekHeadHeight, setWeekHeadHeight] = useState(0)
   const pixelDay = !compact && view === 'Day'
   const pixelHeader = !compact
+  const weekMode = view==='Week'
   const DateButton = pixelHeader ? PixelButton : 'button'
-  const hourHeight = Math.max(1,((height || 400) - (compact?21:16)) / (compact?24:visibleHours[zoom]))
+  const hourHeight = Math.max(1,((height || 400) - (compact?21:16) - (weekMode?weekHeadHeight:0)) / (compact?24:visibleHours[zoom]))
   const zoomScroll = useRef<number | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = viewport.current
     if (!el) return
-    setHeight(el.clientHeight)
-    const observer = new ResizeObserver(() => setHeight(el.clientHeight))
+    const head = el.querySelector('.week-head')
+    const measure = () => {
+      setHeight(el.clientHeight)
+      setWeekHeadHeight(head?.getBoundingClientRect().height ?? 0)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(el)
+    if(head)observer.observe(head)
     return () => observer.disconnect()
   }, [compact,view])
   const anchoredDate = useRef('')
@@ -212,9 +228,11 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
   const segments = placeSegments(blocks, date)
   const firstStart = segments[0]?.startMinute
   // Keep a week of scrollable columns on either side of the seven visible days.
-  const [weekStart,setWeekStart]=useState(()=>boundedWeekStart(date))
+  const [weekStart,setWeekStart]=useState(()=>weekContaining(date))
   const before=Math.min(7,(Date.parse(weekStart)-firstDay)/dayMs)
-  const after=Math.min(7,(lastDay-Date.parse(weekStart))/dayMs-6)
+  const after=Math.min(7,((lastDay-Date.parse(weekStart))/dayMs)-6)
+  const visibleWeekEnd=shiftDate(weekStart,6)
+  const isVisibleWeek=(day:string)=>day>=weekStart && day<=visibleWeekEnd
   const week=Array.from({length:before+7+after},(_,index)=>shiftDate(weekStart,index-before))
   const scrollTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
   useLayoutEffect(()=>{
@@ -326,7 +344,7 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
     const active=liveFocus.find(s=>s.plan_id===plan.id && s.ended_ms===null)
     return [plan.kind==='deadline'?'마감':plan.draft?.allDay?'종일':'예정',plan.start_time?.slice(0,5),plan.title,active ? (active.marks.length%2?'측정 중':'일시정지') : '',plan.done?'(완료)':''].filter(Boolean).join(' ')
   }
-  function untimed(day:string) {return plansFor(day).filter(p=>!p.start_time && (!pixelDay || p.kind!=='deadline') && (view!=='Week' || !p.draft?.allDay)).map(p=><button type="button" className="timeline-plan-day" key={p.id} disabled={previewPlan(p.id)} onClick={e=>onAdd({element:e.currentTarget,date:day,editPlan:p})}>{planText(p)}</button>)}
+  function untimed(day:string) {return plansFor(day).filter(p=>!p.start_time && (!pixelDay || p.kind!=='deadline') && (view!=='Week' || !p.draft?.allDay)).map(p=><button type="button" className="timeline-plan-day" data-kind={p.kind} key={p.id} disabled={previewPlan(p.id)} onClick={e=>onAdd({element:e.currentTarget,date:day,editPlan:p})}>{planText(p)}</button>)}
   function beginGesture(e:React.PointerEvent<HTMLDivElement>){
     const day=e.currentTarget.dataset.day!
     if(e.button!==0 || e.pointerType==='touch')return
@@ -336,7 +354,7 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
     const dayEditing=view==='Day' && !compact
     const edge=(e.target as HTMLElement).dataset.edge
     const stay=dayEditing && target.dataset.stay?dayPlaceIntervals(blocks,day).find(s=>s.blocks[0].id===target.dataset.stay):undefined
-    const block=plan?planBlock(plan.kind==='deadline' && dayEditing?{...plan,kind:'schedule'}:plan):stay?stay.blocks[0]:blocks.find(b=>b.id===target.dataset.block)
+    const block=plan?planBlock(plan.kind==='deadline' && (dayEditing || weekMode)?{...plan,kind:'schedule'}:plan):stay?stay.blocks[0]:blocks.find(b=>b.id===target.dataset.block)
     let group=onMoveGroup && stay?visitMembers(blocks,stay.blocks[0]):undefined
     if(onMoveGroup && dayEditing && block && isTravelBlock(block) && !edge)group=[block,...blocks.filter(b=>b.duringRoute?.id===block.id)]
     if(dayEditing && navigationLocked)return
@@ -349,11 +367,10 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
     target.setPointerCapture(e.pointerId)
   }
   function renderAxis(day: string) {
-    const segments = placeSegments(blocks, day).filter(s=>view!=='Week' || !isTravelBlock(s.block))
-    const widths=view==='Week'?weekWidths(segments):undefined
+    const segments = placeSegments(blocks, day)
     const dayPlans=plansFor(day)
     const timed=dayPlans.filter(p=>p.start_time)
-    const schedules=pixelDay ? timed.flatMap(plan=>{
+    const schedules=(pixelDay || weekMode) ? timed.flatMap(plan=>{
       if(plan.kind==='deadline')return []
       const block=planBlock(plan)
       if(!block)return []
@@ -361,7 +378,24 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
         ...segment, plan, startMinute:minutes(segment.start), endMinute:minutes(segment.end),
       }))
     }) : []
-    const stays=view==='Week'?[]:dayPlaceIntervals(blocks,day)
+    const weekRecords=weekMode ? [
+      ...segments.filter(segment=>!isTravelBlock(segment.block)).map(segment=>({...segment,plan:undefined as Plan|undefined})),
+      ...schedules.map(segment=>({...segment,lane:0})),
+    ].sort((a,b)=>a.startMinute-b.startMinute || b.endMinute-a.endMinute) : []
+    const weekEnds:number[]=[]
+    for(const record of weekRecords){
+      const lane=weekEnds.findIndex(end=>end<=record.startMinute)
+      record.lane=lane < 0 ? weekEnds.length : lane
+      weekEnds[record.lane]=Math.max(record.startMinute+1,record.endMinute)
+    }
+    const widths=weekWidths(weekRecords)
+    // Close deadlines share the vertical scale but get separate horizontal hit targets.
+    const weekDeadlines=weekMode ? timed.filter(plan=>plan.kind==='deadline').map(plan=>({
+      plan, minute:plan.id===dragging.current?.plan?.id && gesturePreview
+        ? minutes(seoulDateTime(new Date(gesturePreview.start*60000)).time) : minutes(plan.start_time!),
+    })).sort((a,b)=>a.minute-b.minute) : []
+    let deadlineLane=0
+    const stays=weekMode?[]:dayPlaceIntervals(blocks,day)
     const routes=new Map(stays.filter(stay=>stay.route).map(stay=>[stay.blocks[0].id,stay]))
     const laneCount = Math.max(1, ...segments.map(segment => segment.lane + 1))
     return (
@@ -423,7 +457,20 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
               plan.id===dragging.current?.plan?.id && gesturePreview
                 ? {...plan,start_time:seoulDateTime(new Date(gesturePreview.start*60000)).time} : plan)} date={day} today={now.date}
             hourHeight={hourHeight} viewport={viewport} draftLabel={draftLabel} isDraft={previewPlan} onEdit={onAdd}/>}
-          {!pixelDay && timed.map(p=><button type="button" key={p.id} className="timeline-plan-mark" title={planText(p)} data-plan={p.id}
+          {weekDeadlines.map(({plan,minute},index)=>{
+            const previous=weekDeadlines[index-1]
+            const next=weekDeadlines[index+1]
+            const close=(other:typeof previous|undefined)=>!!other && Math.abs(other.minute-minute)*hourHeight/60<15
+            deadlineLane=close(previous)?deadlineLane+1:0
+            return <button key={plan.id} type="button" className="week-deadline" data-plan={plan.id}
+              data-near={close(previous)||close(next)||undefined}
+              data-draft={previewPlan(plan.id)||undefined} title={planText(plan)} aria-label={planText(plan)}
+              style={{top:minute*hourHeight/60,'--deadline-lane':deadlineLane} as React.CSSProperties}
+              onClick={event=>{if(!previewPlan(plan.id))onAdd({date:day,element:event.currentTarget,editPlan:plan})}}>
+              <PixelIcon name="clock"/><time>{plan.start_time?.slice(0,5)}</time>
+            </button>
+          })}
+          {!pixelDay && !weekMode && timed.map(p=><button type="button" key={p.id} className="timeline-plan-mark" title={planText(p)} data-plan={p.id}
             data-draft={previewPlan(p.id)||undefined}
             onClick={e=>{if(!previewPlan(p.id))onAdd({element:e.currentTarget,date:day,editPlan:p})}}
             style={{top:(p.day===day?minutes(p.start_time!):0)*hourHeight/60,
@@ -434,6 +481,15 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
           </button>)}
           {day === now.date && <div className="now-line" style={{ top: minutes(now.time) / 60 * hourHeight }}><time>{now.time}</time></div>}
           <div className="timeline__marks">
+            {weekRecords.map(segment=>{
+              const {block,plan,lane}=segment
+              const active=draft?.block.id===block.id ? draft : undefined
+              return <ActivityBlock key={(plan?'plan:':'block:')+block.id} week segment={segment} hourHeight={hourHeight}
+                unitStart={0} unitEnd={1440} inTray={false} lane={lane} laneCount={widths.get(block.id)??1}
+                selected={selectedId===block.id} muted={!plan && highlights && !highlights.includes(block.id)}
+                plan={plan} draft={active || (plan && previewPlan(plan.id) ? {planned:true,editing:!!draft?.editing} : undefined)}
+                onSelect={element=>{if((!active || plan) && (!plan || !previewPlan(plan.id)))onAdd({date:day,element,...(plan?{editPlan:plan}:{block})})}}/>
+            })}
             {liveFocus.map(session=><FocusMark key={session.id} session={session} day={day} hourHeight={hourHeight}/>)}
             {pixelDay && <DayPlaceTrays stays={stays} segments={segments.filter(segment=>!routes.has(segment.block.id))}
               schedules={schedules} movedIds={movedIds} groupDelta={groupDelta} hourHeight={hourHeight} selectedId={selectedId} draft={draft} highlights={highlights} onAdd={onAdd} date={day}/>}
@@ -449,7 +505,7 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
                   {label}{stay.conflict && ' · 장소 충돌'}
                 </button></div>
             })}
-            {segments.map(segment => {
+            {!weekMode && segments.map(segment => {
               const { block, lane, startMinute, endMinute, continuesBefore, continuesAfter } = segment
               const route=routes.get(block.id)
               if(pixelDay && !route)return null
@@ -520,25 +576,25 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
   function monthItems(day:string,summary=false){
     const title=meta.get(day)?.title
     return [
-      ...(title?[<button key="blog" title={title} onClick={()=>changeDate(day)}>Blog · {title}</button>]:[]),
+      ...(title&&!summary?[<button key="blog" title={title} onClick={()=>changeDate(day)}>Blog · {title}</button>]:[]),
       ...trips.filter(t=>!summary && t.first<=day && day<=t.last).map(t=>
         <button key={t.id} onClick={()=>onOpenTravel(t.id)}>{t.label}</button>),
       ...plansFor(day).filter(p=>(showTimed || !p.start_time || p.kind==='deadline') && (!summary || !rangeIds.has(p.id))).sort((a,b)=>(a.start_time??'').localeCompare(b.start_time??'') || a.title.localeCompare(b.title)).map(p=>
-        <button key={p.id} title={planText(p)} disabled={previewPlan(p.id)} onClick={e=>onAdd({element:e.currentTarget,date:day,editPlan:p})}>{planText(p)}</button>)
+        <button key={p.id} data-month-kind={p.kind} title={planText(p)} disabled={previewPlan(p.id)} onClick={e=>onAdd({element:e.currentTarget,date:day,editPlan:p})}>{planText(p)}</button>)
     ]
   }
 
   return (
-    <section data-deadline-column={pixelDay || undefined} className="timeline surface" aria-labelledby="timeline-title">
+    <section data-deadline-column={pixelDay || undefined} className="timeline surface" data-period={view.toLowerCase()} aria-labelledby="timeline-title">
       <header className="timeline__header">
         <h2 id="timeline-title">{pixelHeader && <PixelIcon name="calendar" />}Timeline</h2>
         {pixelHeader ? <PixelSegmented label="Timeline 보기" values={['Day', 'Week', 'Month']} value={view} disabled={guardDay}
-          onChange={mode => { setExpandedDay(null); anchoredDate.current = ''; if(mode==='Week')setWeekStart(boundedWeekStart(date)); setView(mode) }} /> : !compact && <div role="group" aria-label="Timeline 보기">
+          onChange={mode => { setExpandedDay(null); anchoredDate.current = ''; if(mode==='Week')setWeekStart(weekContaining(date)); setView(mode) }} /> : !compact && <div role="group" aria-label="Timeline 보기">
           {(compact ? (['Day'] as const) : (['Day', 'Week', 'Month'] as const)).map(mode => (
             <button type="button" key={mode} aria-pressed={view === mode} onClick={() => {
               setExpandedDay(null)
               anchoredDate.current = ''
-              if(mode==='Week' && view!=='Week')setWeekStart(boundedWeekStart(date))
+              if(mode==='Week' && view!=='Week')setWeekStart(weekContaining(date))
               setView(mode)
             }}>{mode}</button>
           ))}
@@ -547,20 +603,20 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
           : <button type="button" onClick={event => onAdd({ element: event.currentTarget })}>+ Block 추가</button>}
       </header>
       <div className="timeline__dates">
-        <DateButton type="button" disabled={guardDay} aria-label="이전 날짜" onClick={() => stepDate(-1)}>‹</DateButton>
-        <span className={pixelHeader ? 'timeline-date-field' : 'timeline-date-native'}>
-          {pixelHeader && <time dateTime={date} aria-hidden="true">{date.replaceAll('-', '.')}</time>}
+        <DateButton type="button" disabled={guardDay} aria-label={view==='Week'?'이전 주':view==='Month'?'이전 달':'이전 날짜'} onClick={() => stepDate(-1)}>‹</DateButton>
+        <span className={pixelHeader ? 'timeline-date-field' : 'timeline-date-native'} data-period-date={view.toLowerCase()}>
+          {pixelHeader && <time dateTime={date} aria-hidden="true">{weekMode ? weekStart.replaceAll('-', '.')+' – '+shiftDate(weekStart,6).slice(5).replace('-', '.') : view==='Month' ? date.slice(0,7).replace('-', '.') : date.replaceAll('-', '.')}</time>}
           <input className={pixelHeader ? 'px-native-field' : undefined} aria-label="Timeline 날짜" disabled={guardDay} type="date" value={date}
-            onInput={event => { if (/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(event.currentTarget.value)) {changeDate(event.currentTarget.value);if(view==='Week')setWeekStart(boundedWeekStart(event.currentTarget.value))} }} />
+            onInput={event => { if (/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(event.currentTarget.value)) {changeDate(event.currentTarget.value);if(view==='Week')setWeekStart(weekContaining(event.currentTarget.value))} }} />
         </span>
-        {pixelHeader && <span className="timeline-weekday">{weekday}</span>}
-        {star(date)}
-        <DateButton type="button" disabled={guardDay} aria-label="다음 날짜" onClick={() => stepDate(1)}>›</DateButton>
+        {pixelHeader && view==='Day' && <span className="timeline-weekday">{weekday}</span>}
+        {view==='Day' && star(date)}
+        <DateButton type="button" disabled={guardDay} aria-label={view==='Week'?'다음 주':view==='Month'?'다음 달':'다음 날짜'} onClick={() => stepDate(1)}>›</DateButton>
         <DateButton type="button" disabled={guardDay} onClick={() => {
-          if(view==='Week')setWeekStart(boundedWeekStart(now.date))
+          if(view==='Week')setWeekStart(weekContaining(now.date))
           changeDate(now.date)
           if (date === now.date) scrollToMinute(viewport.current, minutes(now.time), hourHeight)
-        }}>Today</DateButton>
+        }}>{weekMode?'이번 주':view==='Month'?'이번 달':'Today'}</DateButton>
         {view==='Month' && <DateButton type="button" aria-pressed={showTimed} onClick={()=>setShowTimed(v=>!v)}>전체 예정 보기</DateButton>}
         {view === 'Day' && segments.length > 0 && <details className="timeline__record-list">
           <summary aria-label="이 날짜의 기록 목록" title="이 날짜의 기록 목록">{pixelDay ? '···' : '이 날짜의 기록 목록'}</summary>
@@ -573,7 +629,7 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
           ))}</ul>
         </details>}
         {!compact && view !== 'Month' && <div className="timeline__zoom" role="group" aria-label="시간축 확대·축소">
-          {view==='Day' && <DateButton type="button" aria-pressed={zoom===0} onClick={()=>{zoomScroll.current=0;setZoom(0)}}>24시간</DateButton>}
+          <DateButton type="button" aria-pressed={zoom===0} onClick={()=>{zoomScroll.current=0;setZoom(0)}}>24시간</DateButton>
           {[-1, 1].map(delta => (
             <DateButton type="button" key={delta} aria-label={delta < 0 ? '시간축 축소' : '시간축 확대'}
               disabled={zoom + delta < 0 || zoom + delta >= visibleHours.length}
@@ -593,23 +649,30 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
       {view === 'Day' && <div className="timeline__columns" aria-hidden="true"><span>시간</span><span>장소</span><span>활동</span>{pixelDay && <span>마감</span>}</div>}
       {view === 'Month' ? (
         <><div className="timeline__month" style={{gridTemplateRows:`auto repeat(${gridDays/7},minmax(6rem,1fr))`}}>
-          {['월','화','수','목','금','토','일'].map(label=><strong key={label}>{label}</strong>)}
+          {['월','화','수','목','금','토','일'].map(label=><strong className="month-weekday" key={label}>{label}</strong>)}
           {month.map((day,index)=>{
             const barId=occupied.get(day)
             const limit=barId?1:2
             const items=monthItems(day,true)
+            const actual=getTimelineSegments(storedBlocks,day)
+            const categories=new Set(actual.map(segment=>segment.block.category??'other'))
+            const flower=categories.size===1 ? [...categories][0] : 'other'
             const hidden=trips.filter(t=>t.first<=day && day<=t.last && t.id!==barId).length+plansFor(day).filter(p=>rangeIds.has(p.id) && p.id!==barId).length+Math.max(0,items.length-limit)
             return <div className="month-cell" key={day} data-selected={day===date} style={{gridRow:2+Math.floor(index/7),gridColumn:1+index%7}}>
-              <button type="button" aria-label={day} data-outside={!day.startsWith(date.slice(0,7))}
-                aria-pressed={day===date} onClick={()=>changeDate(day)}>{Number(day.slice(-2))} {star(day)}</button>
-              {barId && <div className="month-bar-space" aria-hidden="true"/>}
-              {items.slice(0,limit)}
-              {hidden>0 && <button type="button" aria-label={day+' 항목 '+hidden+'개 더 보기'} aria-expanded={expandedDay===day}
-                onClick={()=>{onDate(day);setExpandedDay(expandedDay===day?null:day)}}>+{hidden}</button>}
+              <button type="button" className="month-date" aria-label={day} data-outside={!day.startsWith(date.slice(0,7))}
+                aria-pressed={day===date} aria-description={actual.length ? '실제 기록 있음' : undefined} onClick={()=>changeDate(day)}>
+                <time dateTime={day}>{Number(day.slice(-2))}</time>{star(day)}
+                {actual.length>0 && <LifeFlower primary={flower}/>}
+              </button>
+              <div className="month-items" data-overflow={hidden>0||undefined}>
+                {items.slice(0,limit)}
+                {hidden>0 && <button className="month-more" type="button" aria-label={day+' 항목 '+hidden+'개 더 보기'} aria-expanded={expandedDay===day}
+                  onClick={()=>{onDate(day);setExpandedDay(expandedDay===day?null:day)}}>+{hidden}</button>}
+              </div>
             </div>
           })}
           {bars.map(({id,label,plan,start,end,first,last})=><button key={id+month[start]} type="button"
-            className="month-range" title={first+' – '+last+' · '+label} disabled={previewPlan(id)}
+            className="month-range" data-range-kind={plan ? 'plan' : 'travel'} title={first+' – '+last+' · '+label} disabled={previewPlan(id)}
             style={{gridRow:2+Math.floor(start/7),gridColumn:(start%7+1)+' / span '+(end-start+1)}}
             onClick={e=>{
               if(!plan){onOpenTravel(id);return}
@@ -632,12 +695,13 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
           </div> : view === 'Day' ? renderAxis(date) : (
             <div className="timeline__week" style={{'--week-count':week.length} as React.CSSProperties}>
               <div className="week-head"><span/>
-                {week.map(day=><button key={day} aria-label={day} aria-pressed={day===date} onClick={()=>changeDate(day)}>
-                  {'일월화수목금토'[new Date(day+'T00:00Z').getUTCDay()]} {day.endsWith('-01')?Number(day.slice(5,7))+'/1':Number(day.slice(-2))} {star(day)}</button>)}
+                {week.map(day=><button key={day} aria-label={day} inert={!isVisibleWeek(day)} aria-pressed={day===date} data-today={day===now.date||undefined} onClick={()=>changeDate(day)}>
+                  <span className="week-day-name">{'일월화수목금토'[new Date(day+'T00:00Z').getUTCDay()]}</span>
+                  <time dateTime={day}>{Number(day.slice(5,7))}.{Number(day.slice(-2))}</time>{star(day)}</button>)}
                 <div className="week-ranges">{ranges.map(range=>{
                   const dates=week.filter(day=>day>=range.first && day<=range.last)
                   if(!dates.length)return null
-                  return <button key={range.id} type="button" disabled={previewPlan(range.id)}
+                  return <button key={range.id} type="button" inert={!dates.some(isVisibleWeek)} disabled={previewPlan(range.id)}
                     title={range.first+' – '+range.last+' · '+range.label}
                     style={{gridColumn:(week.indexOf(dates[0])+2)+' / span '+dates.length}}
                     onClick={e=>{
@@ -647,11 +711,11 @@ export default function Timeline({ navigationLocked,liveFocus=[],onMoveGroup,arc
                       onAdd({element:e.currentTarget,date:dates[Math.max(0,Math.min(idx,dates.length-1))],editPlan:range.plan})
                     }}>{range.label}</button>
                 })}</div>
-                <span/>{week.map(day=><div className="week-untimed" key={day}>{untimed(day)}</div>)}
+                <span/>{week.map(day=><div className="week-untimed" key={day} inert={!isVisibleWeek(day)}>{untimed(day)}</div>)}
               </div>
               <div className="week-clock" aria-label="공통 시간축">{Array.from({length:25},(_,h)=>
                 <time key={h} style={{top:h*hourHeight}}>{String(h).padStart(2,'0')}:00</time>)}</div>
-              {week.map(day=><section key={day}>{renderAxis(day)}</section>)}
+              {week.map(day=><section key={day} inert={!isVisibleWeek(day)} data-selected={day===date||undefined}>{renderAxis(day)}</section>)}
             </div>
           )}
         </div>
