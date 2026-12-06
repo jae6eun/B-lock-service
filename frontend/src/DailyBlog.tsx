@@ -52,7 +52,7 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
   const [pairing,setPairing]=useState<string|null>(null)
   const [clock,setClock]=useState(()=>Date.now())
   useEffect(()=>{
-    const delays=(day?.undo??[]).map(item=>Date.parse(item.until)-Date.now()).filter(ms=>ms>0)
+    const delays=(day?.undo??[]).map(item=>Date.parse(item.until)).filter(end=>end>clock).map(end=>Math.max(0,end-Date.now()))
     if(!delays.length)return
     const timer=setTimeout(()=>setClock(Date.now()),Math.min(...delays)+1)
     return ()=>clearTimeout(timer)
@@ -228,7 +228,7 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
             if(!suppressClick.current || event.detail===0)setMoving(moving===entry.id?null:entry.id)
             suppressClick.current=false
           }}>{editorial ? <PixelIcon name={moving===entry.id ? 'close' : 'move'}/> : moving===entry.id?'이동 취소':'위치 이동'}</button>}
-        <button aria-label="삭제" title="삭제" disabled={busy} onClick={()=>requestRemoval(entry)}>{editorial ? <PixelIcon name="delete"/> : '삭제'}</button>
+        <button aria-label="삭제" title="삭제" disabled={busy || (!entry.blockId && !day?.undo)} onClick={()=>requestRemoval(entry)}>{editorial ? <PixelIcon name="delete"/> : '삭제'}</button>
       </div>}
     </div>
   }
@@ -238,7 +238,7 @@ function DayJournal({editorial,date,blocks,token,detail,selectedId,highlights,on
     const available=entries.filter(other=>other.body && !other.blockId && !linkedTexts.has(other.id))
     return <div>
       <div className={text?'blog-paired-row':undefined}>{content(entry)}{text&&content(text,true)}</div>
-      {detail && !draft && entry.photo && (text?<div className="blog-actions">
+      {detail && day?.undo && !draft && entry.photo && (text?<div className="blog-pair-actions">
         <button disabled={busy} onClick={()=>mutate({op:'unpair',id:entry.id})}>연결 해제</button>
         <button disabled={busy} onClick={()=>requestRemoval(entry,true)}>행 전체 삭제</button>
       </div>:available.length>0 && (pairing===entry.id?<label>연결할 글

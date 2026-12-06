@@ -11,6 +11,8 @@ import { requireUser } from './requireUser.ts'
 export const app = express()
 
 app.get('/api/health', (_request, response) => {
+  const commit = process.env.RENDER_GIT_COMMIT
+  if (commit && /^[0-9a-f]{40}$/i.test(commit)) response.set('X-B-Lock-Revision', commit)
   response.set('Cache-Control', 'no-store').json({ status: 'ok' })
 })
 

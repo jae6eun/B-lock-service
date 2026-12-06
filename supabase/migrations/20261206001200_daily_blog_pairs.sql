@@ -51,7 +51,10 @@ begin
        select id into strict asset from public.blog_entries where id=(change->>'textId')::uuid and user_id=u
          and day=d and body is not null and block_id is null and delete_after is null for update;
        update public.blog_entries set paired_text_id=asset where id=target;
-       update public.blog_entries set slot=old_entry.slot,position=old_entry.position where id=asset;
+       -- Reserve a real position after the photo so unlinking keeps the visible order.
+       update public.blog_entries set position=position+1 where user_id=u and day=d and block_id is null
+         and slot=old_entry.slot and position>old_entry.position and id<>asset;
+       update public.blog_entries set slot=old_entry.slot,position=old_entry.position+1 where id=asset;
      elsif op='unpair' then
        update public.blog_entries set paired_text_id=null where id=target;
      else

@@ -265,3 +265,4 @@
 .blog-paired-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:.5rem;align-items:start}
 .daily-blog {container-type:inline-size}
 @container (max-width: 390px) {.blog-paired-row {grid-template-columns:minmax(0,1fr)}}
+.blog-pair-actions {display:flex;gap:.35rem;justify-content:flex-end;flex-wrap:wrap}
