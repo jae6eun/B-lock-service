@@ -10,7 +10,7 @@ function configureAuth() {
       return null
     }
     return createClient(url, key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' },
     })
   } catch {
     return null

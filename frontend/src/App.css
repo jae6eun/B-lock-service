@@ -406,3 +406,6 @@
   background:var(--ivory);
   box-shadow:2px 3px var(--walnut);
 }
+
+.login-form .auth-fields { display:grid; gap:12px; }
+.login-form .auth-links { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; }
